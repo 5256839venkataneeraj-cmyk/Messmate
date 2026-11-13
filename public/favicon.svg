@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="128" fill="#0B0D10"/>
+  <circle cx="256" cy="256" r="180" fill="url(#saffronGlow)" opacity="0.15"/>
+  <circle cx="256" cy="256" r="140" stroke="#FFB020" stroke-width="24" stroke-linecap="round" stroke-dasharray="600 200"/>
+  <!-- Rupee Symbol & Fork/Spoon Motif -->
+  <path d="M 200 180 L 312 180 M 200 220 L 312 220 M 200 180 L 200 270 C 240 270 275 250 275 220 M 235 270 L 310 360" stroke="#FFB020" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="360" cy="180" r="16" fill="#3DDC97"/>
+  <defs>
+    <radialGradient id="saffronGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFB020" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#FFB020" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+</svg>
