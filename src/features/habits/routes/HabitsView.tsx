@@ -90,7 +90,7 @@ export const HabitsView: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen pb-24 pt-4 px-4 max-w-2xl mx-auto">
+    <div className="min-h-screen pb-24 pt-4 px-4 max-w-4xl mx-auto">
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div>

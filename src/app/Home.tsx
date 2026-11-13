@@ -7,7 +7,7 @@ import { useAppStore } from '../store/useAppStore';
 
 export const Home: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const openQuickAdd = useAppStore(state => state.openQuickAdd);
+  const openQuickAdd = useAppStore((state) => state.openQuickAdd);
 
   // Check for deep link / shortcut: /app?action=quickadd
   useEffect(() => {
@@ -19,21 +19,27 @@ export const Home: React.FC = () => {
   }, [searchParams, setSearchParams, openQuickAdd]);
 
   return (
-    <div className="flex flex-col gap-6 pb-24 pt-2">
-      {/* Burn-Rate Hero Gauge */}
-      <section>
-        <BurnRateGauge />
-      </section>
+    <div className="pb-24 pt-2 max-w-6xl mx-auto">
+      {/* Desktop 2-Column Responsive Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left Column: Burn-Rate Gauge & Quick Chips */}
+        <div className="lg:col-span-6 space-y-6">
+          <section>
+            <BurnRateGauge />
+          </section>
 
-      {/* 1-Tap Quick Chips */}
-      <section>
-        <QuickChips />
-      </section>
+          <section>
+            <QuickChips />
+          </section>
+        </div>
 
-      {/* Today's Log */}
-      <section>
-        <TodayLog />
-      </section>
+        {/* Right Column: Today's Expenses & Transaction History */}
+        <div className="lg:col-span-6 space-y-6">
+          <section>
+            <TodayLog />
+          </section>
+        </div>
+      </div>
     </div>
   );
 };

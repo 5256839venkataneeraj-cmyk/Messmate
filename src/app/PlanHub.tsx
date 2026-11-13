@@ -33,7 +33,7 @@ export const PlanHub: React.FC = () => {
     <div className="min-h-screen pb-24">
       {/* Top Segmented Tabs Strip */}
       <div className="sticky top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border/60 px-4 py-2.5">
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none max-w-2xl mx-auto">
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none max-w-4xl mx-auto justify-start sm:justify-center">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isSelected = activeTab === tab.id;

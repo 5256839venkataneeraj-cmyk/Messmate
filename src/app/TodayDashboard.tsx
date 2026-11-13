@@ -119,19 +119,19 @@ export const TodayDashboard: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen pb-28 pt-4 px-4 max-w-2xl mx-auto">
+    <div className="pb-28 pt-2 max-w-6xl mx-auto">
       {/* Top Bar with Greeting & Search */}
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between mb-6">
         <div>
           <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
-            {format(new Date(), 'EEEE, MMMM d')}
+            {format(new Date(), 'EEEE, MMMM d, yyyy')}
           </span>
-          <h1 className="font-display font-black text-2xl text-text">
+          <h1 className="font-display font-black text-2xl sm:text-3xl text-text">
             {greeting}, Scholar
           </h1>
         </div>
 
-        {/* Global Search Button */}
+        {/* Global Search Button (on mobile/desktop) */}
         <button
           type="button"
           onClick={() => setIsSearchOpen(true)}
@@ -139,92 +139,98 @@ export const TodayDashboard: React.FC = () => {
           title="Search anything (Cmd+K)"
         >
           <Search className="w-4 h-4 text-primary" />
-          <span className="text-xs font-mono hidden sm:inline">Search</span>
+          <span className="text-xs font-mono hidden sm:inline">Search OS</span>
           <kbd className="hidden sm:inline text-[9px] font-mono px-1.5 py-0.5 rounded bg-raised-surface border border-border/50 text-text-muted">
             ⌘K
           </kbd>
         </button>
       </div>
 
-      {/* Day Score Hero Card */}
-      <div className="relative overflow-hidden p-5 rounded-3xl bg-gradient-to-br from-surface to-raised-surface border border-primary/25 shadow-xl shadow-primary/5 backdrop-blur-md mb-4">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-primary flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5" /> TODAY'S BALANCE SCORE
-            </span>
-            <h3 className="font-display font-black text-3xl text-text mt-1">
-              {dayScore.score}
-              <span className="text-base text-text-muted font-normal"> / 100</span>
-            </h3>
-            <p className="text-xs text-text-muted mt-1 max-w-xs">{dayScore.summary}</p>
-          </div>
+      {/* Responsive Grid Layout: 2 Columns on Desktop */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Main Column (7 cols on lg) */}
+        <div className="lg:col-span-7 space-y-6">
+          {/* Day Score Hero Card */}
+          <div className="relative overflow-hidden p-6 rounded-3xl bg-gradient-to-br from-surface to-raised-surface border border-primary/25 shadow-xl shadow-primary/5 backdrop-blur-md">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-primary flex items-center gap-1">
+                  <Sparkles className="w-3.5 h-3.5" /> TODAY'S BALANCE SCORE
+                </span>
+                <h3 className="font-display font-black text-4xl text-text mt-1">
+                  {dayScore.score}
+                  <span className="text-lg text-text-muted font-normal"> / 100</span>
+                </h3>
+                <p className="text-xs text-text-muted mt-1 max-w-sm">{dayScore.summary}</p>
+              </div>
 
-          {/* Circular Score Gauge */}
-          <div className="relative flex items-center justify-center w-20 h-20 shrink-0">
-            <svg className="w-20 h-20 -rotate-90" viewBox="0 0 36 36">
-              <path
-                className="text-surface stroke-current"
-                strokeWidth="3.5"
-                fill="none"
-                d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-              />
-              <path
-                className="text-primary stroke-current"
-                strokeWidth="3.5"
-                strokeDasharray={`${dayScore.score}, 100`}
-                strokeLinecap="round"
-                fill="none"
-                d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-              />
-            </svg>
-            <div className="absolute text-center">
-              <span className="text-xs font-mono font-bold text-primary">
-                {dayScore.score >= 80 ? 'Zen' : dayScore.score >= 50 ? 'Steady' : 'Focus'}
-              </span>
+              {/* Circular Score Gauge */}
+              <div className="relative flex items-center justify-center w-24 h-24 shrink-0">
+                <svg className="w-24 h-24 -rotate-90" viewBox="0 0 36 36">
+                  <path
+                    className="text-surface stroke-current"
+                    strokeWidth="3.5"
+                    fill="none"
+                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                  />
+                  <path
+                    className="text-primary stroke-current"
+                    strokeWidth="3.5"
+                    strokeDasharray={`${dayScore.score}, 100`}
+                    strokeLinecap="round"
+                    fill="none"
+                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                  />
+                </svg>
+                <div className="absolute text-center">
+                  <span className="text-xs font-mono font-bold text-primary">
+                    {dayScore.score >= 80 ? 'Zen' : dayScore.score >= 50 ? 'Steady' : 'Focus'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Breakdown Pills */}
+            <div className="grid grid-cols-3 gap-2 mt-5 pt-4 border-t border-border/50 text-[11px]">
+              <div className="p-2.5 rounded-xl bg-surface/80 border border-border/50 text-center">
+                <span className="text-text-muted block text-[10px]">Tasks</span>
+                <strong className="text-info font-mono font-semibold text-xs">
+                  {dayScore.tasksScore}%
+                </strong>
+              </div>
+              <div className="p-2.5 rounded-xl bg-surface/80 border border-border/50 text-center">
+                <span className="text-text-muted block text-[10px]">Habits</span>
+                <strong className="text-success font-mono font-semibold text-xs">
+                  {dayScore.habitsScore}%
+                </strong>
+              </div>
+              <div className="p-2.5 rounded-xl bg-surface/80 border border-border/50 text-center">
+                <span className="text-text-muted block text-[10px]">Budget</span>
+                <strong className="text-primary font-mono font-semibold text-xs">
+                  {dayScore.moneyScore}%
+                </strong>
+              </div>
             </div>
           </div>
+
+          {/* Live NOW/NEXT Timetable Indicator */}
+          <NowNextCard />
+
+          {/* Deadline Radar */}
+          <DeadlineRadarWidget onNavigate={() => navigate('/app/plan')} />
         </div>
 
-        {/* Breakdown Pills */}
-        <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-border/50 text-[11px]">
-          <div className="p-2 rounded-xl bg-surface/80 border border-border/50 text-center">
-            <span className="text-text-muted block text-[10px]">Tasks</span>
-            <strong className="text-info font-mono font-semibold">
-              {dayScore.tasksScore}%
-            </strong>
-          </div>
-          <div className="p-2 rounded-xl bg-surface/80 border border-border/50 text-center">
-            <span className="text-text-muted block text-[10px]">Habits</span>
-            <strong className="text-success font-mono font-semibold">
-              {dayScore.habitsScore}%
-            </strong>
-          </div>
-          <div className="p-2 rounded-xl bg-surface/80 border border-border/50 text-center">
-            <span className="text-text-muted block text-[10px]">Budget</span>
-            <strong className="text-primary font-mono font-semibold">
-              {dayScore.moneyScore}%
-            </strong>
-          </div>
+        {/* Side Column (5 cols on lg) */}
+        <div className="lg:col-span-5 space-y-6">
+          {/* Exam Chip Countdown */}
+          <ExamChipWidget onNavigate={() => navigate('/app/plan')} />
+
+          {/* Tasks Today Widget */}
+          <TasksTodayWidget onNavigateToTasks={() => navigate('/app/plan')} />
+
+          {/* Habits Row Widget */}
+          <HabitsRowWidget onNavigate={() => navigate('/app/plan')} />
         </div>
-      </div>
-
-      {/* Grid of Modular Widgets */}
-      <div className="space-y-4">
-        {/* Live NOW/NEXT Timetable Indicator */}
-        <NowNextCard />
-
-        {/* Exam Chip Countdown */}
-        <ExamChipWidget onNavigate={() => navigate('/plan')} />
-
-        {/* Deadline Radar */}
-        <DeadlineRadarWidget onNavigate={() => navigate('/plan')} />
-
-        {/* Tasks Today Widget */}
-        <TasksTodayWidget onNavigateToTasks={() => navigate('/plan')} />
-
-        {/* Habits Row Widget */}
-        <HabitsRowWidget onNavigate={() => navigate('/plan')} />
       </div>
 
       {/* Global Search Modal */}
