@@ -1,14 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import { ArrowRight, Sparkles, ChevronDown } from 'lucide-react';
+import { ArrowRight, ChevronDown } from 'lucide-react';
 import { Preloader } from './Preloader';
 import { SkyWaterShader } from './SkyWaterShader';
 import { ProceduralFrameSequence } from './ProceduralFrameSequence';
 import { CustomCursor } from './CustomCursor';
-import { TextSplitter } from '../lib/textSplitter';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -22,6 +21,10 @@ export const LandingPage: React.FC = () => {
   const [scrollProgress, setScrollProgress] = useState(0);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
 
+  const handlePreloaderDone = useCallback(() => {
+    setPreloaderDone(true);
+  }, []);
+
   // Direct standalone PWA redirection
   useEffect(() => {
     const isStandalone =
@@ -32,14 +35,21 @@ export const LandingPage: React.FC = () => {
     }
   }, [navigate]);
 
-  // Track mouse coordinates for subtle 3D parallax
+  // Track mouse coordinates for subtle 3D parallax (throttled)
   useEffect(() => {
+    let ticking = false;
     const handleMouseMove = (e: MouseEvent) => {
-      const mx = (e.clientX / window.innerWidth - 0.5) * 2;
-      const my = (e.clientY / window.innerHeight - 0.5) * 2;
-      setMousePos({ x: mx, y: my });
+      if (!ticking) {
+        requestAnimationFrame(() => {
+          const mx = (e.clientX / window.innerWidth - 0.5) * 2;
+          const my = (e.clientY / window.innerHeight - 0.5) * 2;
+          setMousePos({ x: mx, y: my });
+          ticking = false;
+        });
+        ticking = true;
+      }
     };
-    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
     return () => window.removeEventListener('mousemove', handleMouseMove);
   }, []);
 
@@ -48,24 +58,31 @@ export const LandingPage: React.FC = () => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReducedMotion) return;
 
-    const lenis = new Lenis({
-      duration: 1.2,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smoothWheel: true,
-    });
+    let lenis: Lenis | null = null;
+    let tickerFn: ((time: number) => void) | null = null;
 
-    lenis.on('scroll', ScrollTrigger.update);
+    try {
+      lenis = new Lenis({
+        duration: 1.2,
+        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+        smoothWheel: true,
+      });
 
-    const updateLenis = (time: number) => {
-      lenis.raf(time * 1000);
-    };
+      lenis.on('scroll', ScrollTrigger.update);
 
-    gsap.ticker.add(updateLenis);
-    gsap.ticker.lagSmoothing(0);
+      tickerFn = (time: number) => {
+        lenis?.raf(time * 1000);
+      };
+
+      gsap.ticker.add(tickerFn);
+      gsap.ticker.lagSmoothing(0);
+    } catch {
+      // safe fallback
+    }
 
     return () => {
-      gsap.ticker.remove(updateLenis);
-      lenis.destroy();
+      if (tickerFn) gsap.ticker.remove(tickerFn);
+      lenis?.destroy();
       ScrollTrigger.getAll().forEach((t) => t.kill());
     };
   }, []);
@@ -76,44 +93,16 @@ export const LandingPage: React.FC = () => {
     if (prefersReducedMotion || !storyPinRef.current || !containerRef.current) return;
 
     const ctx = gsap.context(() => {
-      // Pin the central frame while the 7 chapters unfold over 700vh scroll
       ScrollTrigger.create({
         trigger: storyPinRef.current,
         start: 'top top',
         end: '+=600%',
         pin: true,
-        scrub: 0.6,
+        scrub: 0.5,
         anticipatePin: 1,
         onUpdate: (self) => {
           setScrollProgress(self.progress);
         },
-      });
-
-      // Chapter text reveals scrubbed by scroll
-      const chapters = [
-        { id: '#ch-hero', enter: 0.0, exit: 0.16 },
-        { id: '#ch-dawn', enter: 0.17, exit: 0.32 },
-        { id: '#ch-noon', enter: 0.33, exit: 0.48 },
-        { id: '#ch-dusk', enter: 0.49, exit: 0.64 },
-        { id: '#ch-ember', enter: 0.65, exit: 0.80 },
-        { id: '#ch-night', enter: 0.81, exit: 0.94 },
-        { id: '#ch-cta', enter: 0.95, exit: 1.0 },
-      ];
-
-      chapters.forEach(({ id, enter, exit }) => {
-        const el = document.querySelector(id);
-        if (!el) return;
-
-        gsap.timeline({
-          scrollTrigger: {
-            trigger: storyPinRef.current,
-            start: () => `top+=${enter * 600}% top`,
-            end: () => `top+=${exit * 600}% top`,
-            scrub: true,
-          },
-        })
-          .fromTo(el, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.25 })
-          .to(el, { opacity: 0, y: -40, duration: 0.25 }, 0.75);
       });
     }, containerRef);
 
@@ -134,7 +123,7 @@ export const LandingPage: React.FC = () => {
 
       setTimeout(() => {
         navigate('/app');
-      }, 550);
+      }, 500);
     } else {
       navigate('/app');
     }
@@ -143,19 +132,13 @@ export const LandingPage: React.FC = () => {
   return (
     <div ref={containerRef} className="relative min-h-[700vh] bg-[#07080B] text-[#F4F1EA] select-none">
       {/* Chapter 0 Preloader */}
-      <Preloader onComplete={() => setPreloaderDone(true)} />
+      <Preloader onComplete={handlePreloaderDone} />
 
       {/* Custom Precision Magnetic Cursor (Desktop) */}
       <CustomCursor />
 
       {/* Living Sky & Water WebGL / 2D Fragment Shader */}
       <SkyWaterShader progress={scrollProgress} />
-
-      {/* Film Grain Layer */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 pointer-events-none z-[2] opacity-[0.035] bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]"
-      />
 
       {/* Minimal Top Brand Bar */}
       <header className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 sm:px-10 py-6 pointer-events-none">
@@ -186,9 +169,9 @@ export const LandingPage: React.FC = () => {
             {/* 1. HERO CHAPTER (0.00 - 0.16) */}
             <div
               id="ch-hero"
-              className={`absolute inset-0 flex flex-col justify-center ${
-                scrollProgress <= 0.16 ? 'opacity-100' : 'opacity-0'
-              } transition-opacity duration-300 pointer-events-auto`}
+              className={`absolute inset-0 flex flex-col justify-center transition-opacity duration-300 pointer-events-auto ${
+                scrollProgress <= 0.16 ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'
+              }`}
             >
               <div className="mb-4 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 w-fit backdrop-blur-md">
                 <span className="w-2 h-2 rounded-full bg-[#FFB020]" />
@@ -198,11 +181,8 @@ export const LandingPage: React.FC = () => {
               </div>
 
               <h1 className="font-black tracking-[-0.05em] leading-[0.88] text-[#F4F1EA] mb-6 text-[clamp(44px,8vw,110px)]">
-                <TextSplitter text="Your money ebbs." by="lines" />
-                <br />
-                <span className="text-[#FFB020]">
-                  <TextSplitter text="Your day flows." by="lines" />
-                </span>
+                Your money ebbs. <br />
+                <span className="text-[#FFB020]">Your day flows.</span>
               </h1>
 
               <p className="text-[16px] sm:text-[18px] font-light text-[#8A93A0] max-w-md leading-relaxed mb-8">
@@ -228,9 +208,9 @@ export const LandingPage: React.FC = () => {
             {/* 2. DAWN CHAPTER: DAYLINE & NOW LINE (0.17 - 0.32) */}
             <div
               id="ch-dawn"
-              className={`absolute inset-0 flex flex-col justify-center ${
-                scrollProgress > 0.16 && scrollProgress <= 0.32 ? 'opacity-100' : 'opacity-0'
-              } transition-opacity duration-300 pointer-events-auto`}
+              className={`absolute inset-0 flex flex-col justify-center transition-opacity duration-300 pointer-events-auto ${
+                scrollProgress > 0.16 && scrollProgress <= 0.32 ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'
+              }`}
             >
               <span className="text-xs font-mono font-bold tracking-widest text-[#38BDF8] uppercase mb-3">
                 07:00 AM • MORNING HORIZON
@@ -247,9 +227,9 @@ export const LandingPage: React.FC = () => {
             {/* 3. NOON CHAPTER: QUICK LOG (0.33 - 0.48) */}
             <div
               id="ch-noon"
-              className={`absolute inset-0 flex flex-col justify-center ${
-                scrollProgress > 0.32 && scrollProgress <= 0.48 ? 'opacity-100' : 'opacity-0'
-              } transition-opacity duration-300 pointer-events-auto`}
+              className={`absolute inset-0 flex flex-col justify-center transition-opacity duration-300 pointer-events-auto ${
+                scrollProgress > 0.32 && scrollProgress <= 0.48 ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'
+              }`}
             >
               <span className="text-xs font-mono font-bold tracking-widest text-[#FFB020] uppercase mb-3">
                 01:30 PM • LUNCH CANTEEN
@@ -266,9 +246,9 @@ export const LandingPage: React.FC = () => {
             {/* 4. DUSK CHAPTER: OCEAN TIDE & PACE (0.49 - 0.64) */}
             <div
               id="ch-dusk"
-              className={`absolute inset-0 flex flex-col justify-center ${
-                scrollProgress > 0.48 && scrollProgress <= 0.64 ? 'opacity-100' : 'opacity-0'
-              } transition-opacity duration-300 pointer-events-auto`}
+              className={`absolute inset-0 flex flex-col justify-center transition-opacity duration-300 pointer-events-auto ${
+                scrollProgress > 0.48 && scrollProgress <= 0.64 ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'
+              }`}
             >
               <span className="text-xs font-mono font-bold tracking-widest text-[#34D399] uppercase mb-3">
                 06:45 PM • TWILIGHT TIDE
@@ -285,9 +265,9 @@ export const LandingPage: React.FC = () => {
             {/* 5. EXAM EMBER CHAPTER (0.65 - 0.80) */}
             <div
               id="ch-ember"
-              className={`absolute inset-0 flex flex-col justify-center ${
-                scrollProgress > 0.64 && scrollProgress <= 0.80 ? 'opacity-100' : 'opacity-0'
-              } transition-opacity duration-300 pointer-events-auto`}
+              className={`absolute inset-0 flex flex-col justify-center transition-opacity duration-300 pointer-events-auto ${
+                scrollProgress > 0.64 && scrollProgress <= 0.80 ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'
+              }`}
             >
               <span className="text-xs font-mono font-bold tracking-widest text-[#FF4D36] uppercase mb-3">
                 10:30 PM • STUDY SMOLDER
@@ -304,9 +284,9 @@ export const LandingPage: React.FC = () => {
             {/* 6. NIGHT CONSTELLATIONS (0.81 - 0.94) */}
             <div
               id="ch-night"
-              className={`absolute inset-0 flex flex-col justify-center ${
-                scrollProgress > 0.80 && scrollProgress <= 0.94 ? 'opacity-100' : 'opacity-0'
-              } transition-opacity duration-300 pointer-events-auto`}
+              className={`absolute inset-0 flex flex-col justify-center transition-opacity duration-300 pointer-events-auto ${
+                scrollProgress > 0.80 && scrollProgress <= 0.94 ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'
+              }`}
             >
               <span className="text-xs font-mono font-bold tracking-widest text-[#818CF8] uppercase mb-3">
                 01:00 AM • MIDNIGHT CANTEEN
@@ -323,9 +303,9 @@ export const LandingPage: React.FC = () => {
             {/* 7. FINAL CALL TO ACTION (0.95 - 1.0) */}
             <div
               id="ch-cta"
-              className={`absolute inset-0 flex flex-col justify-center ${
-                scrollProgress > 0.94 ? 'opacity-100' : 'opacity-0'
-              } transition-opacity duration-300 pointer-events-auto`}
+              className={`absolute inset-0 flex flex-col justify-center transition-opacity duration-300 pointer-events-auto ${
+                scrollProgress > 0.94 ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'
+              }`}
             >
               <span className="text-xs font-mono font-bold tracking-widest text-[#FFB020] uppercase mb-3">
                 READY FOR CAMPUS
@@ -357,7 +337,7 @@ export const LandingPage: React.FC = () => {
             {/* Soft Ambient Radial Backlight behind Phone */}
             <div
               aria-hidden="true"
-              className="absolute w-[360px] h-[520px] rounded-full filter blur-[80px] pointer-events-none transition-colors duration-700 opacity-40"
+              className="absolute w-[340px] h-[500px] rounded-full filter blur-[70px] pointer-events-none transition-colors duration-500 opacity-40"
               style={{
                 backgroundColor:
                   scrollProgress < 0.25
@@ -402,7 +382,7 @@ export const LandingPage: React.FC = () => {
         className="fixed inset-0 pointer-events-none z-[99999] hidden bg-[#07080B]"
         style={{
           clipPath: 'circle(0% at var(--wipe-x, 50%) var(--wipe-y, 50%))',
-          transition: 'clip-path 0.55s cubic-bezier(0.16, 1, 0.3, 1)',
+          transition: 'clip-path 0.5s cubic-bezier(0.16, 1, 0.3, 1)',
         }}
       />
     </div>

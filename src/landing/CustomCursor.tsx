@@ -1,24 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 export const CustomCursor: React.FC = () => {
-  const [visible, setVisible] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
   const cursorDotRef = useRef<HTMLDivElement>(null);
   const cursorRingRef = useRef<HTMLDivElement>(null);
-
-  const mouse = useRef({ x: -100, y: -100 });
-  const ringPos = useRef({ x: -100, y: -100 });
 
   useEffect(() => {
     // Disable on touch devices
     if (window.matchMedia('(pointer: coarse)').matches) return;
 
     let animId: number = 0;
+    const mouse = { x: -100, y: -100 };
+    const ringPos = { x: -100, y: -100 };
+    let isHovered = false;
+    let isVisible = false;
 
     const handleMouseMove = (e: MouseEvent) => {
-      mouse.current.x = e.clientX;
-      mouse.current.y = e.clientY;
-      if (!visible) setVisible(true);
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+
+      if (!isVisible) {
+        isVisible = true;
+        if (cursorDotRef.current) cursorDotRef.current.style.opacity = '1';
+        if (cursorRingRef.current) cursorRingRef.current.style.opacity = '1';
+      }
 
       const target = e.target as HTMLElement | null;
       if (
@@ -31,30 +35,48 @@ export const CustomCursor: React.FC = () => {
           target.classList.contains('pressable') ||
           target.classList.contains('cursor-pointer'))
       ) {
-        setIsHovered(true);
+        if (!isHovered) {
+          isHovered = true;
+          if (cursorRingRef.current) {
+            cursorRingRef.current.style.width = '48px';
+            cursorRingRef.current.style.height = '48px';
+            cursorRingRef.current.style.backgroundColor = 'rgba(255, 176, 32, 0.12)';
+            cursorRingRef.current.style.borderColor = '#FFB020';
+          }
+        }
       } else {
-        setIsHovered(false);
+        if (isHovered) {
+          isHovered = false;
+          if (cursorRingRef.current) {
+            cursorRingRef.current.style.width = '24px';
+            cursorRingRef.current.style.height = '24px';
+            cursorRingRef.current.style.backgroundColor = 'transparent';
+            cursorRingRef.current.style.borderColor = 'rgba(255, 176, 32, 0.6)';
+          }
+        }
       }
     };
 
-    const handleMouseLeave = () => setVisible(false);
-    const handleMouseEnter = () => setVisible(true);
+    const handleMouseLeave = () => {
+      if (cursorDotRef.current) cursorDotRef.current.style.opacity = '0';
+      if (cursorRingRef.current) cursorRingRef.current.style.opacity = '0';
+      isVisible = false;
+    };
 
-    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
     document.addEventListener('mouseleave', handleMouseLeave);
-    document.addEventListener('mouseenter', handleMouseEnter);
 
     // Smooth lerp loop for the magnetic outer ring
     const render = () => {
-      const ease = 0.18;
-      ringPos.current.x += (mouse.current.x - ringPos.current.x) * ease;
-      ringPos.current.y += (mouse.current.y - ringPos.current.y) * ease;
+      const ease = 0.2;
+      ringPos.x += (mouse.x - ringPos.x) * ease;
+      ringPos.y += (mouse.y - ringPos.y) * ease;
 
       if (cursorDotRef.current) {
-        cursorDotRef.current.style.transform = `translate3d(${mouse.current.x}px, ${mouse.current.y}px, 0)`;
+        cursorDotRef.current.style.transform = `translate3d(${mouse.x}px, ${mouse.y}px, 0)`;
       }
       if (cursorRingRef.current) {
-        cursorRingRef.current.style.transform = `translate3d(${ringPos.current.x}px, ${ringPos.current.y}px, 0)`;
+        cursorRingRef.current.style.transform = `translate3d(${ringPos.x}px, ${ringPos.y}px, 0)`;
       }
 
       animId = requestAnimationFrame(render);
@@ -66,27 +88,22 @@ export const CustomCursor: React.FC = () => {
       cancelAnimationFrame(animId);
       window.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseleave', handleMouseLeave);
-      document.removeEventListener('mouseenter', handleMouseEnter);
     };
-  }, [visible]);
-
-  if (!visible) return null;
+  }, []);
 
   return (
     <div aria-hidden="true" className="fixed inset-0 pointer-events-none z-[99999] overflow-hidden">
       {/* Precision Core Dot */}
       <div
         ref={cursorDotRef}
-        className="fixed top-0 left-0 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#FFB020] transition-opacity duration-150"
+        style={{ opacity: 0 }}
+        className="fixed top-0 left-0 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#FFB020] transition-opacity duration-200"
       />
       {/* Magnetic Outer Orb */}
       <div
         ref={cursorRingRef}
-        className={`fixed top-0 left-0 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[rgba(255,176,32,0.6)] transition-[width,height,background-color,border-color] duration-200 ease-out ${
-          isHovered
-            ? 'w-12 h-12 bg-[rgba(255,176,32,0.12)] border-[#FFB020] scale-110 shadow-[0_0_20px_rgba(255,176,32,0.3)]'
-            : 'w-6 h-6 bg-transparent'
-        }`}
+        style={{ opacity: 0, width: '24px', height: '24px' }}
+        className="fixed top-0 left-0 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[rgba(255,176,32,0.6)] transition-[width,height,background-color,border-color] duration-150 ease-out"
       />
     </div>
   );
