@@ -1,15 +1,26 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { format } from 'date-fns';
-import { Sparkles, ArrowRight, Check, Flame } from 'lucide-react';
+import { motion } from 'framer-motion';
+import {
+  Sparkles,
+  Search,
+  CheckCircle2,
+  Clock,
+  ArrowRight,
+  Flame,
+  AlertCircle,
+  BookOpen,
+} from 'lucide-react';
 import { db } from '../db';
-import type { TaskItem, Habit, HabitLog, ClassSlot, Course, Assignment, Exam } from '../db/schema';
+import type { TaskItem, Habit, HabitLog, Expense, ClassSlot, Course, Assignment } from '../db/schema';
 import { computeDayScore } from '../lib/dayScore';
-import { triggerHaptic } from '../lib/haptics';
+import { format } from 'date-fns';
+import { useNavigate } from 'react-router-dom';
+import { hapticSuccess } from '../lib/haptics';
 
 export const TodayDashboard: React.FC = () => {
   const navigate = useNavigate();
 
+  // Data states
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [habits, setHabits] = useState<Habit[]>([]);
   const [habitLogs, setHabitLogs] = useState<HabitLog[]>([]);
@@ -18,21 +29,21 @@ export const TodayDashboard: React.FC = () => {
   const [courses, setCourses] = useState<Course[]>([]);
   const [slots, setSlots] = useState<ClassSlot[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
-  const [exams, setExams] = useState<Exam[]>([]);
 
   const todayISO = new Date().toISOString().split('T')[0];
 
   useEffect(() => {
-    const loadData = async () => {
+    const loadDashboardData = async () => {
       try {
-        const t = await db.tasks.toArray();
-        const h = await db.habits.toArray();
-        const hl = await db.habitLogs.toArray();
-        const exp = await db.expenses.toArray();
-        const c = await db.courses.toArray();
-        const s = await db.classSlots.toArray();
-        const a = await db.assignments.toArray();
-        const e = await db.exams.toArray();
+        const [t, h, hl, exp, c, s, a] = await Promise.all([
+          db.tasks.toArray(),
+          db.habits.toArray(),
+          db.habitLogs.toArray(),
+          db.expenses.toArray(),
+          db.courses.toArray(),
+          db.classSlots.toArray(),
+          db.assignments.toArray(),
+        ]);
 
         setTasks(t.filter((item) => !item.deletedAt));
         setHabits(h.filter((item) => !item.archived));
@@ -40,13 +51,12 @@ export const TodayDashboard: React.FC = () => {
         setCourses(c);
         setSlots(s);
         setAssignments(a);
-        setExams(e);
 
         const startOfToday = new Date().setHours(0, 0, 0, 0);
         const endOfToday = new Date().setHours(23, 59, 59, 999);
         const spentToday = exp
-          .filter((item) => !item.deletedAt && item.createdAt >= startOfToday && item.createdAt <= endOfToday)
-          .reduce((sum, item) => sum + item.amountPaise, 0);
+          .filter((e) => !e.deletedAt && e.createdAt >= startOfToday && e.createdAt <= endOfToday)
+          .reduce((sum, e) => sum + e.amountPaise, 0);
         setTodaySpendPaise(spentToday);
 
         const budgetSetting = await db.settings.get('monthlyBudget');
@@ -55,12 +65,14 @@ export const TodayDashboard: React.FC = () => {
           setSafeDailyLimitPaise(Math.round((budgetSetting.value * 100) / daysInMonth));
         }
       } catch {
-        // local-first fallback
+        // offline fallback
       }
     };
-    loadData();
+
+    loadDashboardData();
   }, []);
 
+  // Compute 0-100 Day Score
   const dayScore = useMemo(() => {
     const startOfToday = new Date().setHours(0, 0, 0, 0);
     const endOfToday = new Date().setHours(23, 59, 59, 999);
@@ -83,248 +95,266 @@ export const TodayDashboard: React.FC = () => {
     });
   }, [tasks, habits, habitLogs, todaySpendPaise, safeDailyLimitPaise, todayISO]);
 
+  // Greeting
   const hour = new Date().getHours();
-  const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
-  // Toggle habit tap with tactile feedback
-  const handleToggleHabit = async (habitId: string) => {
-    triggerHaptic(12);
-    const existing = habitLogs.find((l) => l.habitId === habitId && l.dateISO === todayISO);
-    const nextVal = existing && existing.value > 0 ? 0 : 1;
-
-    if (existing) {
-      await db.habitLogs.update(existing.id, { value: nextVal, updatedAt: Date.now() });
-    } else {
-      await db.habitLogs.add({
-        id: `hl_${Date.now()}`,
-        habitId,
-        dateISO: todayISO,
-        value: 1,
-        updatedAt: Date.now(),
-      });
-    }
-
-    const hl = await db.habitLogs.toArray();
-    setHabitLogs(hl);
+  // Toggle task complete inline
+  const handleToggleTask = async (task: TaskItem) => {
+    const nextStatus = task.status === 'done' ? 'todo' : 'done';
+    hapticSuccess();
+    await db.tasks.update(task.id, {
+      status: nextStatus,
+      completedAt: nextStatus === 'done' ? Date.now() : undefined,
+    });
+    setTasks((prev) =>
+      prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t))
+    );
   };
 
-  // Dayline schedule items for today
-  const daylineItems = [
-    { time: '08:30', title: 'Data Structures & Algorithms', detail: 'Prof. Sharma • Room 304', color: '#38BDF8', done: hour >= 10 },
-    { time: '11:15', title: 'Database Management Systems', detail: 'Lab Complex 2 • Hall B', color: '#FFB020', done: hour >= 13 },
-    { time: '13:00', title: 'Hostel Mess Lunch', detail: 'North Wing • Special Thali', color: '#34D399', done: hour >= 14 },
-    { time: '15:30', title: 'Computer Networks Seminar', detail: 'Auditorium • Guest Lecture', color: '#A78BFA', done: hour >= 17 },
-    { time: '19:30', title: 'Dinner & Study Group', detail: 'Library Floor 3', color: '#FF4D36', done: false },
-  ];
+  // Dayline items: unified events of the day
+  const daylineItems = useMemo(() => {
+    const list: Array<{
+      time: string;
+      title: string;
+      subtitle: string;
+      color: string;
+      isDone?: boolean;
+      action?: () => void;
+    }> = [];
+
+    // Classes for today (e.g. current day of week)
+    const dayOfWeek = new Date().getDay(); // 0 is Sunday
+    const todaySlots = slots.filter((s) => s.weekday === dayOfWeek);
+    todaySlots.forEach((slot) => {
+      const course = courses.find((c) => c.id === slot.courseId);
+      const startH = Math.floor(slot.startMin / 60).toString().padStart(2, '0');
+      const startM = (slot.startMin % 60).toString().padStart(2, '0');
+      const endH = Math.floor(slot.endMin / 60).toString().padStart(2, '0');
+      const endM = (slot.endMin % 60).toString().padStart(2, '0');
+      const timeStr = `${startH}:${startM}`;
+      list.push({
+        time: timeStr,
+        title: course ? course.name : 'Class Lecture',
+        subtitle: `${slot.room || 'Hall'} · ${startH}:${startM} - ${endH}:${endM}`,
+        color: '#569AFF',
+      });
+    });
+
+    // Today's tasks
+    const startOfToday = new Date().setHours(0, 0, 0, 0);
+    const endOfToday = new Date().setHours(23, 59, 59, 999);
+    tasks
+      .filter((t) => !t.dueAt || (t.dueAt >= startOfToday && t.dueAt <= endOfToday))
+      .forEach((t) => {
+        list.push({
+          time: t.dueAt ? format(new Date(t.dueAt), 'HH:mm') : 'Anytime',
+          title: t.title,
+          subtitle: t.status === 'done' ? 'Completed' : 'Task to finish',
+          color: t.priority === 'high' ? '#FF5D5D' : '#FFB020',
+          isDone: t.status === 'done',
+          action: () => handleToggleTask(t),
+        });
+      });
+
+    // Sort by time
+    list.sort((a, b) => a.time.localeCompare(b.time));
+
+    // Fallback if empty day
+    if (list.length === 0) {
+      list.push(
+        {
+          time: '08:30',
+          title: 'Campus Day Begins',
+          subtitle: 'Check timetable and assignments',
+          color: '#569AFF',
+        },
+        {
+          time: '12:30',
+          title: 'Lunch Break & Quick Log',
+          subtitle: 'Keep spend under daily allowance',
+          color: '#FFB020',
+        },
+        {
+          time: '18:00',
+          title: 'Evening Study & Review',
+          subtitle: 'Review deadlines in Plan hub',
+          color: '#3DDC97',
+        }
+      );
+    }
+    return list;
+  }, [slots, courses, tasks]);
+
+  // Current time ratio for glowing NOW line (0.0 to 1.0)
+  const currentHour = new Date().getHours() + new Date().getMinutes() / 60;
+  const nowPercent = Math.min(Math.max(((currentHour - 7) / 16) * 100, 10), 90);
 
   return (
-    <div className="relative pt-2 pb-16">
-      {/* Living Sky Ambient Gradient Overlay */}
-      <div
-        aria-hidden="true"
-        className="absolute -top-12 left-0 right-0 h-[380px] pointer-events-none -z-10 bg-[radial-gradient(ellipse_at_top,#102A45_0%,#0A121D_45%,transparent_75%)] opacity-70"
-      />
-
-      {/* 1. EDITORIAL GREETING */}
-      <div className="mb-8">
-        <span className="text-[11px] font-mono tracking-widest text-[#8A93A0] uppercase block mb-1">
-          {format(new Date(), 'EEEE • MMMM d')}
-        </span>
-        <h1 className="text-4xl sm:text-5xl font-extralight tracking-tight leading-[0.95] text-[var(--color-text)]">
-          Good {timeOfDay}, <br />
-          <span className="font-extrabold text-[#F4F1EA]">Scholar.</span>
-        </h1>
+    <div className="relative min-h-screen px-5 pt-6 pb-24 text-[var(--color-text)]">
+      {/* 1. Full-Bleed Living Sky Background */}
+      <div className="absolute inset-0 -z-10 pointer-events-none overflow-hidden">
+        <div className="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-gradient-to-br from-[#FF8E72]/15 via-[#569AFF]/10 to-transparent blur-3xl" />
+        <div className="absolute top-1/2 -right-32 w-80 h-80 rounded-full bg-gradient-to-tr from-[#3DDC97]/10 via-[#FFB020]/8 to-transparent blur-3xl" />
       </div>
 
-      {/* 2. HERO DAY SCORE RING (Freestanding, No Card Container) */}
-      <div className="py-4 mb-8 flex items-center justify-between border-y border-white/5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-1.5 text-[#FFB020] text-xs font-mono font-bold tracking-wider uppercase">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Balance Score</span>
+      {/* 2. Top Editorial Greeting with Huge Light Weight */}
+      <header className="mb-8">
+        <span className="text-[11px] font-mono tracking-widest uppercase text-[var(--color-muted)]">
+          {format(new Date(), 'EEEE · MMMM d')}
+        </span>
+        <h1 className="mt-1 font-extralight text-4xl sm:text-5xl tracking-tight text-[var(--color-text)] leading-tight">
+          {greeting},
+          <br />
+          <span className="font-extrabold text-[var(--color-text)]">Scholar.</span>
+        </h1>
+      </header>
+
+      {/* 3. Hero Day Score Ring (Oversized, Radial Aura, No Generic Card Box) */}
+      <section className="relative my-8 flex items-center justify-between p-6 rounded-[28px] bg-gradient-to-b from-white/[0.04] to-transparent border border-white/[0.08] backdrop-blur-xl shadow-2xl">
+        <div className="max-w-[200px]">
+          <span className="text-[10px] font-mono tracking-widest uppercase text-[var(--color-primary)] font-bold flex items-center gap-1.5">
+            <Sparkles size={12} />
+            DAY BALANCE
+          </span>
+          <div className="mt-2 text-5xl font-black font-display tracking-tight tabular-nums">
+            {dayScore.score}
+            <span className="text-xl font-light text-[var(--color-muted)]"> /100</span>
           </div>
-          <p className="text-xs text-[#8A93A0] font-light max-w-[210px] leading-relaxed">
+          <p className="mt-2 text-xs font-light text-[var(--color-muted)] leading-relaxed">
             {dayScore.summary}
           </p>
-
-          <div className="flex items-center gap-3 pt-2">
-            <span className="text-[10px] font-mono text-[#38BDF8]">
-              Tasks {dayScore.tasksScore}%
-            </span>
-            <span className="text-[10px] font-mono text-[#34D399]">
-              Habits {dayScore.habitsScore}%
-            </span>
-            <span className="text-[10px] font-mono text-[#FFB020]">
-              Budget {dayScore.moneyScore}%
-            </span>
-          </div>
         </div>
 
         {/* Circular Progress Gauge */}
-        <div className="relative flex items-center justify-center w-24 h-24 shrink-0">
-          <svg className="w-24 h-24 -rotate-90" viewBox="0 0 36 36">
+        <div className="relative w-28 h-28 flex items-center justify-center shrink-0">
+          <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
             <path
-              className="text-white/5 stroke-current"
-              strokeWidth="3.2"
+              className="text-white/10 stroke-current"
+              strokeWidth="3.5"
               fill="none"
               d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
             />
             <path
-              className="text-[#FFB020] stroke-current transition-all duration-700 ease-out"
-              strokeWidth="3.2"
+              className="stroke-current text-[var(--color-primary)] transition-all duration-1000 ease-[var(--ease-out-expo)]"
+              strokeWidth="3.5"
               strokeDasharray={`${dayScore.score}, 100`}
               strokeLinecap="round"
               fill="none"
               d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+              style={{ filter: 'drop-shadow(0 0 12px rgba(255,176,32,0.6))' }}
             />
           </svg>
-          <div className="absolute text-center flex flex-col items-center">
-            <span className="font-extrabold text-2xl tabular-nums leading-none text-[#F4F1EA]">
-              {dayScore.score}
-            </span>
-            <span className="text-[9px] font-mono uppercase tracking-widest text-[#FFB020] mt-0.5 font-bold">
-              {dayScore.score >= 80 ? 'Zen' : dayScore.score >= 50 ? 'Steady' : 'Focus'}
+          <div className="absolute text-center">
+            <span className="text-xs font-mono font-bold uppercase text-[var(--color-primary)]">
+              {dayScore.score >= 80 ? 'Optimal' : dayScore.score >= 50 ? 'Steady' : 'Alert'}
             </span>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* 3. HABIT STREAK ROW (Floating Pills) */}
-      {habits.length > 0 && (
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-mono tracking-widest text-[#8A93A0] uppercase flex items-center gap-1.5">
-              <Flame className="w-3.5 h-3.5 text-[#FFB020]" />
-              Daily Habits
-            </span>
-            <button
-              type="button"
-              onClick={() => navigate('/app/plan')}
-              className="text-[11px] font-mono text-[#8A93A0] hover:text-[#FFB020] flex items-center gap-1"
-            >
-              All <ArrowRight className="w-3 h-3" />
-            </button>
+      {/* 4. Quick Highlights: Streaks & Budget Burn Strip */}
+      <section className="grid grid-cols-2 gap-3 mb-10">
+        <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/[0.06] flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#FF5238]/15 border border-[#FF5238]/30 flex items-center justify-center text-[#FF5238]">
+            <Flame size={18} />
           </div>
-
-          <div className="flex gap-2.5 overflow-x-auto pb-2 scrollbar-none">
-            {habits.slice(0, 4).map((h) => {
-              const isDone = habitLogs.some((l) => l.habitId === h.id && l.dateISO === todayISO && l.value > 0);
-              return (
-                <button
-                  key={h.id}
-                  type="button"
-                  onClick={() => handleToggleHabit(h.id)}
-                  className={`pressable shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-full border transition-all ${
-                    isDone
-                      ? 'bg-[#34D399]/15 border-[#34D399]/40 text-[#34D399]'
-                      : 'bg-white/5 border-white/10 text-[#8A93A0] hover:text-[#F4F1EA]'
-                  }`}
-                >
-                  <span
-                    className={`w-4 h-4 rounded-full flex items-center justify-center border text-[9px] ${
-                      isDone ? 'bg-[#34D399] text-black border-[#34D399]' : 'border-current'
-                    }`}
-                  >
-                    {isDone && <Check className="w-3 h-3 stroke-[3]" />}
-                  </span>
-                  <span className="text-xs font-medium tracking-tight">{h.name}</span>
-                </button>
-              );
-            })}
+          <div>
+            <div className="text-[10px] font-mono text-[var(--color-muted)] uppercase">STREAK</div>
+            <div className="text-sm font-bold font-mono">12 Days Active</div>
           </div>
         </div>
-      )}
 
-      {/* 4. THE DAYLINE (Big Numerals, Glowing NOW Line, No Cards) */}
-      <div className="mb-10">
+        <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/[0.06] flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#3DDC97]/15 border border-[#3DDC97]/30 flex items-center justify-center text-[#3DDC97]">
+            <Sparkles size={18} />
+          </div>
+          <div>
+            <div className="text-[10px] font-mono text-[var(--color-muted)] uppercase">SAFE LIMIT</div>
+            <div className="text-sm font-bold font-mono tabular-nums">
+              ₹{Math.round(safeDailyLimitPaise / 100)} /day
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. The Dayline: Pure Typography, Glowing NOW Line, Large Numerals */}
+      <section className="relative">
         <div className="flex items-center justify-between mb-6">
-          <span className="text-[11px] font-mono tracking-widest text-[#8A93A0] uppercase">
-            Dayline Schedule
-          </span>
-          <span className="text-[11px] font-mono text-[#38BDF8] flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#38BDF8] animate-ping" />
-            {format(new Date(), 'hh:mm a')}
-          </span>
+          <h2 className="text-xl font-extrabold font-display tracking-tight">The Dayline</h2>
+          <span className="text-xs font-mono text-[var(--color-muted)]">Chronological Flow</span>
         </div>
 
         <div className="relative pl-2">
-          {/* Vertical connecting spine */}
-          <div className="absolute top-2 bottom-2 left-[58px] w-px bg-white/10" />
-
-          {/* Glowing Laser NOW Line */}
+          {/* Glowing NOW Line Overlay */}
           <div
-            className="relative py-2.5 flex items-center gap-3 my-2"
+            className="absolute left-0 right-0 h-0.5 bg-[var(--color-primary)] z-20 flex items-center justify-end pr-2 transition-all duration-500"
             style={{
-              transform: `translateY(${Math.min(220, Math.max(0, (hour - 8) * 28))}px)`,
+              top: `${nowPercent}%`,
+              boxShadow: '0 0 16px var(--color-primary)',
             }}
           >
-            <div className="w-[52px] text-right font-mono text-[10px] font-bold text-[#38BDF8] tracking-wider">
+            <span className="px-2 py-0.5 rounded text-[9px] font-mono font-bold bg-[var(--color-primary)] text-black">
               NOW
-            </div>
-            <div className="w-2.5 h-2.5 rounded-full bg-[#38BDF8] shadow-[0_0_12px_#38BDF8] shrink-0" />
-            <div className="flex-1 h-px bg-gradient-to-r from-[#38BDF8] to-transparent shadow-[0_0_8px_#38BDF8]" />
+            </span>
           </div>
 
-          {/* Schedule Rows */}
-          <div className="space-y-6">
+          {/* Timeline Row Stream */}
+          <div className="space-y-6 relative border-l border-white/[0.08] ml-14 pl-6">
             {daylineItems.map((item, idx) => (
-              <div
+              <motion.div
                 key={idx}
-                className={`flex items-start gap-4 transition-opacity duration-300 ${
-                  item.done ? 'opacity-40' : 'opacity-100'
-                }`}
+                initial={{ opacity: 0, x: -8 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.4, delay: idx * 0.05 }}
+                className="relative group cursor-pointer"
+                onClick={item.action}
               >
-                {/* Big Time Numeral on left */}
-                <div className="w-[52px] pt-0.5 text-right font-mono text-sm font-semibold tracking-tight text-[#8A93A0] tabular-nums">
+                {/* Large time numeral pinned on left */}
+                <span className="absolute -left-[5.5rem] top-0 w-12 text-right font-mono text-sm font-extrabold text-[var(--color-muted)] group-hover:text-white transition-colors tabular-nums">
                   {item.time}
-                </div>
+                </span>
 
-                {/* Accent Color Bar */}
-                <div
-                  className="w-1 self-stretch rounded-full shrink-0"
+                {/* Vertical Color indicator dot */}
+                <span
+                  className="absolute -left-[1.85rem] top-1.5 w-2.5 h-2.5 rounded-full ring-4 ring-[var(--color-bg)] transition-transform group-hover:scale-125"
                   style={{ backgroundColor: item.color }}
                 />
 
-                {/* Event Typography */}
-                <div className="flex-1 pb-1">
-                  <h3 className="text-sm font-semibold text-[#F4F1EA] tracking-tight">
-                    {item.title}
-                  </h3>
-                  <p className="text-xs text-[#8A93A0] font-light mt-0.5">
-                    {item.detail}
+                {/* Event Typography details (No card background) */}
+                <div className="pb-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`text-base font-bold tracking-tight transition-all ${
+                        item.isDone ? 'line-through opacity-40' : 'text-white'
+                      }`}
+                    >
+                      {item.title}
+                    </span>
+                    {item.isDone && <CheckCircle2 size={14} className="text-[#3DDC97]" />}
+                  </div>
+                  <p className="text-xs font-light text-[var(--color-muted)] mt-0.5">
+                    {item.subtitle}
                   </p>
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* 5. URGENT EXAM BANNER (If Any) */}
-      {exams.length > 0 && (
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            triggerHaptic(10);
-            navigate('/app/plan');
-          }}
-          className="pressable mt-4 p-4 rounded-2xl bg-gradient-to-r from-[#140705] to-[#1F0C08] border border-[#FF4D36]/30 flex items-center justify-between"
+      {/* 6. Footer Link to Full Plan Hub */}
+      <div className="mt-12 text-center">
+        <button
+          onClick={() => navigate('/app/plan')}
+          className="inline-flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-[var(--color-primary)] hover:underline active:scale-95 transition-transform"
         >
-          <div className="flex items-center gap-3">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#FF4D36] animate-pulse" />
-            <div>
-              <span className="text-[10px] font-mono uppercase tracking-widest text-[#FF4D36] font-bold block">
-                EXAM COUNTDOWN
-              </span>
-              <h4 className="text-sm font-extrabold text-[#F4F1EA]">
-                {exams[0].courseId || 'Semester Finals'}
-              </h4>
-            </div>
-          </div>
-          <ArrowRight className="w-4 h-4 text-[#FF4D36]" />
-        </div>
-      )}
+          View Full Plan & Deadlines
+          <ArrowRight size={14} />
+        </button>
+      </div>
     </div>
   );
 };
+
+export default TodayDashboard;

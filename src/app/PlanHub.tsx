@@ -1,69 +1,82 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import {
+  CheckSquare,
+  GraduationCap,
+  Clock,
+  Award,
+  Flame,
+  FileText,
+} from 'lucide-react';
 import { TasksView } from '../features/tasks/routes/TasksView';
 import { TimetableEditor } from '../features/timetable/routes/TimetableEditor';
 import { AssignmentsView } from '../features/assignments/routes/AssignmentsView';
 import { ExamsView } from '../features/assignments/routes/ExamsView';
 import { HabitsView } from '../features/habits/routes/HabitsView';
 import { NotesView } from '../features/notes/routes/NotesView';
-import { triggerHaptic } from '../lib/haptics';
+import { hapticLight } from '../lib/haptics';
 
 type PlanTab = 'tasks' | 'timetable' | 'deadlines' | 'exams' | 'habits' | 'notes';
 
 export const PlanHub: React.FC = () => {
   const [activeTab, setActiveTab] = useState<PlanTab>('tasks');
 
-  const tabs: { id: PlanTab; label: string; title: string; color: string }[] = [
-    { id: 'tasks', label: 'Tasks', title: 'Task Horizon', color: '#38BDF8' },
-    { id: 'timetable', label: 'Classes', title: 'Timetable', color: '#A78BFA' },
-    { id: 'deadlines', label: 'Deadlines', title: 'Due Radar', color: '#FF5D5D' },
-    { id: 'exams', label: 'Exams', title: 'Exam Ember', color: '#FF4D36' },
-    { id: 'habits', label: 'Habits', title: 'Daily Streaks', color: '#34D399' },
-    { id: 'notes', label: 'Notes', title: 'Quick Capture', color: '#FFB020' },
+  const tabs: { id: PlanTab; label: string; icon: React.FC<any>; accent: string }[] = [
+    { id: 'tasks', label: 'Tasks', icon: CheckSquare, accent: '#569AFF' },
+    { id: 'timetable', label: 'Classes', icon: GraduationCap, accent: '#9D65FF' },
+    { id: 'deadlines', label: 'Deadlines', icon: Clock, accent: '#FF5D5D' },
+    { id: 'exams', label: 'Exams', icon: Award, accent: '#FF5238' },
+    { id: 'habits', label: 'Habits', icon: Flame, accent: '#1AD1B5' },
+    { id: 'notes', label: 'Notes', icon: FileText, accent: '#E5C07B' },
   ];
 
-  const currentTab = tabs.find((t) => t.id === activeTab) || tabs[0];
+  const currentTabObj = tabs.find((t) => t.id === activeTab) || tabs[0];
 
   return (
-    <div className="pt-2 pb-24">
-      {/* 1. OVERSIZED SEGMENTED TITLE */}
+    <div className="min-h-screen px-5 pt-6 pb-24 text-[var(--color-text)]">
+      {/* Oversized Segmented Section Title */}
       <div className="mb-6">
         <span
-          className="text-[11px] font-mono font-bold tracking-widest uppercase block mb-1"
-          style={{ color: currentTab.color }}
+          className="text-[11px] font-mono uppercase tracking-widest font-bold"
+          style={{ color: currentTabObj.accent }}
         >
-          HOSTEL LIFE OS • PLAN
+          ● PLAN & FOCUS · {currentTabObj.label.toUpperCase()}
         </span>
-        <h1 className="text-4xl font-black uppercase tracking-[-0.05em] text-[#F4F1EA]">
-          {currentTab.title}
+        <h1
+          className="font-extrabold tracking-[-0.04em] text-white leading-none mt-1"
+          style={{ fontSize: 'clamp(36px, 10vw, 56px)' }}
+        >
+          {currentTabObj.label}.
         </h1>
       </div>
 
-      {/* 2. MINIMALIST SEGMENTED STRIP (Horizontal Scroller) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-2 mb-6 border-b border-white/5">
+      {/* Pill Segmented Controls */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-4 no-scrollbar -mx-5 px-5">
         {tabs.map((tab) => {
+          const Icon = tab.icon;
           const isSelected = activeTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => {
-                triggerHaptic(8);
+                hapticLight();
                 setActiveTab(tab.id);
               }}
-              className={`pressable px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-mono font-bold whitespace-nowrap transition-all duration-200 active:scale-95 ${
                 isSelected
-                  ? 'bg-white/10 text-[#F4F1EA] border border-white/20 shadow-sm'
-                  : 'text-[#8A93A0] hover:text-[#F4F1EA]'
+                  ? 'bg-white text-black shadow-lg shadow-white/10'
+                  : 'bg-white/[0.04] text-white/60 hover:text-white border border-white/10'
               }`}
             >
+              <Icon size={14} style={{ color: isSelected ? '#000' : tab.accent }} />
               <span>{tab.label}</span>
             </button>
           );
         })}
       </div>
 
-      {/* 3. ACTIVE VIEW CONTENT */}
+      {/* Active Tab View with smooth transition */}
       <AnimatePresence mode="wait">
         <motion.div
           key={activeTab}
@@ -71,6 +84,7 @@ export const PlanHub: React.FC = () => {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+          className="mt-4"
         >
           {activeTab === 'tasks' && <TasksView />}
           {activeTab === 'timetable' && <TimetableEditor />}
@@ -83,3 +97,5 @@ export const PlanHub: React.FC = () => {
     </div>
   );
 };
+
+export default PlanHub;

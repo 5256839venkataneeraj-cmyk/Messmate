@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Sparkles, DollarSign, Plus, CheckSquare, Settings } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { useModuleStore } from '../store/useModuleStore';
+import { hapticLight } from '../lib/haptics';
 
 export const TabBar: React.FC = () => {
   const openQuickAdd = useAppStore((state) => state.openQuickAdd);
@@ -34,24 +35,31 @@ export const TabBar: React.FC = () => {
         { to: '/app/settings', label: 'Settings', icon: Settings },
       ];
 
+  const handleAction = () => {
+    hapticLight();
+    openQuickAdd();
+  };
+
   return (
     <nav
       aria-label="Bottom Navigation"
-      className="fixed bottom-0 left-0 right-0 z-40 bg-[var(--color-surface)]/95 backdrop-blur-xl border-t border-[var(--color-border)] pb-safe"
+      className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-40 px-4 pb-3 pt-1 pointer-events-none"
     >
-      <div className="max-w-md mx-auto flex items-center justify-around px-2 py-1.5 h-16 relative">
+      <div className="flex items-center justify-around px-3 py-2 rounded-full bg-[var(--color-surface)]/90 backdrop-blur-2xl border border-[var(--color-border)] shadow-2xl pointer-events-auto">
         {tabs.map((tab) => {
           if (tab.isAction) {
             return (
-              <div key="action-plus" className="flex items-center justify-center -mt-6">
-                <button
+              <div key="action-plus" className="flex items-center justify-center -mt-5">
+                <motion.button
                   type="button"
-                  onClick={openQuickAdd}
+                  whileTap={{ scale: 0.92 }}
+                  whileHover={{ scale: 1.05 }}
+                  onClick={handleAction}
                   aria-label="Quick Add"
-                  className="w-14 h-14 rounded-full bg-[var(--color-primary)] text-black flex items-center justify-center shadow-lg shadow-[rgba(255,176,32,0.35)] active:scale-95 transition-transform border-4 border-[var(--color-bg)]"
+                  className="w-13 h-13 rounded-full bg-gradient-to-tr from-[var(--color-primary)] to-[#FFA834] text-black flex items-center justify-center shadow-[0_0_24px_rgba(255,176,32,0.4)] border-4 border-[var(--color-bg)] transition-shadow hover:shadow-[0_0_32px_rgba(255,176,32,0.6)]"
                 >
-                  <Plus size={28} strokeWidth={2.5} />
-                </button>
+                  <Plus size={26} strokeWidth={2.6} />
+                </motion.button>
               </div>
             );
           }
@@ -63,27 +71,33 @@ export const TabBar: React.FC = () => {
               key={tab.to}
               to={tab.to}
               end={tab.end}
+              onClick={() => hapticLight()}
               className={({ isActive }) =>
-                `flex flex-col items-center justify-center flex-1 py-1 rounded-2xl transition-all relative ${
+                `flex flex-col items-center justify-center py-1 px-2.5 rounded-full transition-all relative ${
                   isActive
-                    ? 'text-[var(--color-primary)] font-semibold'
+                    ? 'text-[var(--color-primary)]'
                     : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
                 }`
               }
             >
               {({ isActive }) => (
                 <>
-                  <div className="relative">
-                    <IconComponent size={20} strokeWidth={isActive ? 2.5 : 2} />
+                  <motion.div
+                    whileTap={{ scale: 0.9 }}
+                    className="relative p-1 flex items-center justify-center"
+                  >
+                    <IconComponent size={20} strokeWidth={isActive ? 2.5 : 1.8} />
                     {isActive && (
                       <motion.div
-                        layoutId="tab-active-indicator"
-                        className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-[var(--color-primary)]"
-                        transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                        layoutId="active-nav-glow"
+                        className="absolute inset-0 rounded-full bg-[var(--color-primary)]/15 -z-10"
+                        transition={{ type: 'spring', stiffness: 450, damping: 30 }}
                       />
                     )}
-                  </div>
-                  <span className="text-[10px] tracking-tight mt-1 line-clamp-1">{tab.label}</span>
+                  </motion.div>
+                  <span className="text-[10px] font-mono tracking-tight mt-0.5 line-clamp-1">
+                    {tab.label}
+                  </span>
                 </>
               )}
             </NavLink>

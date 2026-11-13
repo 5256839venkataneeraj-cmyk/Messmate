@@ -19,10 +19,6 @@ export function vibrate(pattern: number | number[] = 10) {
   }
 }
 
-export function triggerHaptic(pattern: number | number[] = 10) {
-  vibrate(pattern);
-}
-
 export function hapticLight() {
   vibrate(10);
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
-import { OrbNav } from '../components/OrbNav';
+import { TabBar } from '../components/TabBar';
 import { QuickAddSheet } from '../components/QuickAddSheet';
 import { Toast } from '../components/Toast';
 import { Onboarding } from './Onboarding';
@@ -8,13 +8,12 @@ import { useAppStore } from '../store/useAppStore';
 import { GlobalSearchModal } from '../components/GlobalSearchModal';
 import {
   WifiOff,
-  Cloud,
   Search,
   Moon,
   Sun,
-  Globe,
+  ArrowLeft,
+  Compass,
 } from 'lucide-react';
-import { triggerHaptic } from '../lib/haptics';
 
 export const AppShell: React.FC = () => {
   const location = useLocation();
@@ -22,7 +21,6 @@ export const AppShell: React.FC = () => {
   const loadInitialData = useAppStore((state) => state.loadInitialData);
   const isLoading = useAppStore((state) => state.isLoading);
   const onboarded = useAppStore((state) => state.onboarded);
-  const syncEnabled = useAppStore((state) => state.syncEnabled);
   const openQuickAdd = useAppStore((state) => state.openQuickAdd);
   const theme = useAppStore((state) => state.theme);
   const updateSettings = useAppStore((state) => state.updateSettings);
@@ -65,7 +63,6 @@ export const AppShell: React.FC = () => {
   }, []);
 
   const toggleTheme = () => {
-    triggerHaptic(10);
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
     updateSettings({ theme: nextTheme });
     document.documentElement.setAttribute('data-theme', nextTheme);
@@ -73,104 +70,120 @@ export const AppShell: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#07080B] flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-[#FFB020] border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-[#0A0D14] flex items-center justify-center">
+        <div className="w-10 h-10 border-4 border-[var(--color-primary)] border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
+  // Determine ambient world glow based on active pathname
+  const getAmbientGlow = () => {
+    if (location.pathname.includes('/today')) {
+      return 'from-[#569AFF]/10 via-[#FF8E72]/5 to-[#0A0D14]';
+    }
+    if (location.pathname.includes('/plan')) {
+      return 'from-[#9D65FF]/10 via-[#1AD1B5]/5 to-[#0A0D14]';
+    }
+    if (location.pathname.includes('/settings')) {
+      return 'from-[#FF5238]/10 via-[#FFA834]/5 to-[#0A0D14]';
+    }
+    // Money / home default
+    return 'from-[#1AD1B5]/12 via-[#569AFF]/6 to-[#0A0D14]';
+  };
+
   return (
-    <div className="min-h-screen w-full bg-[#050608] text-[var(--color-text)] flex justify-center relative overflow-x-hidden selection:bg-[#FFB020] selection:text-black">
-      {/* Desktop Ambient Living Glow behind the app column */}
+    <div
+      className={`min-h-screen bg-[#07090E] text-[var(--color-text)] flex justify-center selection:bg-[var(--color-primary)] selection:text-black relative overflow-x-hidden`}
+    >
+      {/* Ambient World Glow for Desktop Left & Right flanks */}
       <div
-        aria-hidden="true"
-        className="fixed inset-0 pointer-events-none hidden md:block overflow-hidden"
-      >
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[900px] h-[700px] rounded-full bg-[radial-gradient(circle_at_center,rgba(255,176,32,0.06)_0%,rgba(14,116,144,0.04)_50%,transparent_75%)] filter blur-[100px]" />
+        className={`fixed inset-0 pointer-events-none transition-colors duration-700 bg-gradient-to-tr ${getAmbientGlow()} opacity-80`}
+      />
+
+      {/* Desktop subtle background grid & branding watermark */}
+      <div className="hidden lg:flex fixed top-8 left-12 flex-col gap-1 select-none pointer-events-none z-10 opacity-30">
+        <span className="font-extrabold text-2xl tracking-tighter uppercase font-display">
+          MessMate
+        </span>
+        <span className="text-[11px] font-mono tracking-widest text-[var(--color-muted)]">
+          HOSTEL LIFE OS · LOCAL-FIRST
+        </span>
       </div>
 
-      {/* Onboarding modal if first run */}
-      {!onboarded && <Onboarding onComplete={() => useAppStore.setState({ onboarded: true })} />}
+      <div className="hidden lg:flex fixed bottom-8 left-12 flex-col gap-1 select-none pointer-events-none z-10 opacity-40 text-xs font-mono">
+        <span>390px Core Architecture</span>
+        <span>IndexedDB v2 Offline Engine</span>
+      </div>
 
-      {/* Center 480px App Column (Mobile First, Scaled on Desktop) */}
-      <div className="w-full max-w-[480px] min-h-screen bg-[var(--color-bg)] flex flex-col relative z-10 md:border-x md:border-white/5 md:shadow-[0_0_100px_rgba(0,0,0,0.85)]">
-        
-        {/* Minimal Editorial Top Header */}
-        <header className="sticky top-0 z-30 px-5 py-3.5 flex items-center justify-between bg-[var(--color-bg)]/80 backdrop-blur-xl border-b border-white/5">
-          <div className="flex items-center gap-2.5">
-            <Link to="/" className="flex items-center gap-2 group">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#FFB020] shadow-[0_0_10px_#FFB020] transition-transform duration-200 group-hover:scale-125" />
-              <span className="font-extrabold tracking-[-0.05em] uppercase text-sm text-[var(--color-text)]">
-                MessMate
-              </span>
-            </Link>
-            {isOffline && (
-              <span className="flex items-center gap-1 text-[10px] font-mono text-[#FFC857] px-2 py-0.5 rounded-full bg-[#FFC857]/10 border border-[#FFC857]/20">
-                <WifiOff className="w-3 h-3" />
-                Off
-              </span>
-            )}
-            {syncEnabled && !isOffline && (
-              <span className="flex items-center gap-1 text-[10px] font-mono text-[#34D399] px-2 py-0.5 rounded-full bg-[#34D399]/10">
-                <Cloud className="w-3 h-3" />
-              </span>
-            )}
-          </div>
+      {/* Centered Mobile-first Phone Frame (360px - 480px width) */}
+      <div className="w-full max-w-[480px] min-h-screen relative flex flex-col z-20 bg-[var(--color-bg)] sm:shadow-[0_0_80px_rgba(0,0,0,0.85)] sm:border-x sm:border-[var(--color-border)]">
+        {/* Onboarding modal if first run */}
+        {!onboarded && <Onboarding onComplete={() => useAppStore.setState({ onboarded: true })} />}
 
-          <div className="flex items-center gap-1">
-            {/* Search */}
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(10);
-                setIsSearchOpen(true);
-              }}
-              className="pressable p-2 rounded-full text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-white/5"
-              aria-label="Search OS"
-            >
-              <Search className="w-4 h-4" />
-            </button>
-
-            {/* View Landing Story */}
+        {/* Top Minimal Shell Bar */}
+        <header className="sticky top-0 z-30 px-5 pt-3 pb-2 flex items-center justify-between bg-[var(--color-bg)]/80 backdrop-blur-xl border-b border-[var(--color-border)]">
+          <div className="flex items-center gap-3">
             <Link
               to="/"
-              className="pressable p-2 rounded-full text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-white/5"
-              title="View Landing Story"
+              title="Return to Story"
+              className="p-1.5 rounded-xl hover:bg-white/5 active:scale-95 transition-transform text-[var(--color-muted)] hover:text-[var(--color-text)]"
             >
-              <Globe className="w-4 h-4" />
+              <ArrowLeft size={18} />
             </Link>
+            <span className="text-base font-extrabold font-display tracking-tight text-[var(--color-text)] flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[var(--color-primary)] shadow-[0_0_10px_var(--color-primary)]" />
+              MessMate
+            </span>
+          </div>
 
-            {/* Theme Switcher */}
+          <div className="flex items-center gap-2">
+            {/* Offline status indicator */}
+            {isOffline && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-red-500/20 text-red-400 border border-red-500/30 flex items-center gap-1">
+                <WifiOff size={10} />
+                Offline
+              </span>
+            )}
+
+            {/* Quick Search trigger */}
             <button
-              type="button"
-              onClick={toggleTheme}
-              className="pressable p-2 rounded-full text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-white/5"
-              aria-label="Toggle theme"
+              onClick={() => setIsSearchOpen(true)}
+              aria-label="Search"
+              className="p-2 rounded-xl text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-white/5 active:scale-95 transition-all"
             >
-              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              <Search size={18} />
+            </button>
+
+            {/* Theme switcher */}
+            <button
+              onClick={toggleTheme}
+              aria-label="Toggle Theme"
+              className="p-2 rounded-xl text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-white/5 active:scale-95 transition-all"
+            >
+              {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
             </button>
           </div>
         </header>
 
-        {/* Dynamic Route Content */}
-        <main className="flex-1 pb-24 px-5 pt-3">
+        {/* Main Content Area (Rendered child routes) */}
+        <main className="flex-1 pb-24 overflow-y-auto" data-lenis-prevent>
           <Outlet />
         </main>
 
-        {/* Floating Breathing Orb Navigation */}
-        <OrbNav />
+        {/* Bottom Magnetic Breathing Orb Nav */}
+        <TabBar />
+
+        {/* Global Quick Add Action Sheet */}
+        <QuickAddSheet />
+
+        {/* Global Undo / Alert Toast */}
+        <Toast />
+
+        {/* Global Search Modal */}
+        <GlobalSearchModal isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
       </div>
-
-      {/* Global Quick Add Sheet & Toast */}
-      <QuickAddSheet />
-      <Toast />
-
-      {/* Global Search Modal */}
-      <GlobalSearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        onNavigate={(route) => navigate(route)}
-      />
     </div>
   );
 };
+
+export default AppShell;
