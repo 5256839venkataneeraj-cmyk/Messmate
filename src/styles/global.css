@@ -1,5 +1,5 @@
 /* ============================================================
-   Global Base Styles
+   Global Base Styles — Editorial "Living Sky & Tide"
    ============================================================ */
 @import './tokens.css';
 
@@ -13,76 +13,99 @@ html {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
+  font-family: var(--font-body);
 }
 
 body {
   font-family: var(--font-body);
-  font-size: var(--text-base);
   color: var(--color-text);
   background: var(--color-bg);
-  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
-  /* Film grain overlay */
   position: relative;
 }
 
-/* Film grain pseudo-element */
+/* Subtle Film grain pseudo-element */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 9998;
-  opacity: 0.025;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
   background-size: 256px 256px;
 }
 
-/* Tabular nums for all money/time */
+/* Tabular nums for all currency, time, percentages */
 .tabular-nums,
 [data-tabular] {
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+}
+
+/* Editorial Typography Helpers */
+.display-hero {
+  font-size: var(--display-hero);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 0.9;
+}
+
+.display-brand {
+  font-size: var(--display-brand);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 0.9;
+  text-transform: uppercase;
+}
+
+.display-sub {
+  font-size: var(--display-sub);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.0;
+}
+
+.caption-editorial {
+  font-size: 16px;
+  font-weight: 300;
+  line-height: 1.5;
+  letter-spacing: 0.015em;
+  color: var(--color-muted);
 }
 
 /* Focus ring */
 :focus-visible {
   outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-/* Touch action for swipe gestures */
-.swipeable {
-  touch-action: pan-y;
+  outline-offset: 3px;
+  border-radius: 6px;
 }
 
 /* Scrollbar styling */
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-border);
-  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
 }
-
-/* Typography helpers */
-.font-display { font-family: var(--font-display); }
-.font-mono    { font-family: var(--font-mono); }
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
 
 /* Safe-area padding helpers */
 .pb-safe { padding-bottom: var(--safe-bottom); }
 .pt-safe { padding-top: var(--safe-top); }
 
-/* Press feedback */
+/* Editorial Pressable Button Feedback */
 .pressable {
-  transition: transform var(--duration-fast) var(--ease-out);
+  transition: transform var(--duration-tap) var(--ease-spring), opacity var(--duration-tap) ease;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -90,18 +113,46 @@ body::before {
   transform: scale(0.97);
 }
 
-/* Glass card */
-.glass-card {
-  background: var(--glass-bg);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
+/* Bloom & Glow Helpers */
+.glow-saffron {
+  box-shadow: 0 0 35px var(--color-primary-glow);
+}
+.glow-now {
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.7);
+}
+.glow-ember {
+  box-shadow: 0 0 35px rgba(255, 77, 54, 0.35);
 }
 
-/* Number display */
-.num-display {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+/* Water Ripple Animation */
+@keyframes ripple {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+.animate-ripple {
+  animation: ripple 2s cubic-bezier(0, 0.2, 0.8, 1) infinite;
+}
+
+/* Gentle Breathing Animation */
+@keyframes breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+.animate-breathe {
+  animation: breathe 3.6s ease-in-out infinite;
+}
+
+/* Circle Wipe Mask */
+.circle-wipe-enter {
+  clip-path: circle(0% at 50% 50%);
+  animation: circleWipe 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes circleWipe {
+  to { clip-path: circle(150% at 50% 50%); }
 }

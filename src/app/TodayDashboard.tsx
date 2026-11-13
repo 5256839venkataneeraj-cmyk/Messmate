@@ -1,46 +1,29 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { motion } from 'framer-motion';
-import {
-  Sparkles,
-  Search,
-  CheckCircle2,
-  Calendar,
-  Clock,
-  DollarSign,
-  GraduationCap,
-  UtensilsCrossed,
-  ArrowRight,
-} from 'lucide-react';
-import { db } from '../db';
-import type { TaskItem, Habit, HabitLog, Expense, ClassSlot, Course, Assignment } from '../db/schema';
-import { computeDayScore } from '../lib/dayScore';
-import { NowNextCard } from '../features/timetable/widgets/NowNextCard';
-import { DeadlineRadarWidget } from '../features/assignments/widgets/DeadlineRadarWidget';
-import { ExamChipWidget } from '../features/assignments/widgets/ExamChipWidget';
-import { HabitsRowWidget } from '../features/habits/widgets/HabitsRowWidget';
-import { TasksTodayWidget } from '../features/tasks/widgets/TasksTodayWidget';
-import { GlobalSearchModal } from '../components/GlobalSearchModal';
-import { format } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
+import { format } from 'date-fns';
+import { Sparkles, ArrowRight, Check, Flame } from 'lucide-react';
+import { db } from '../db';
+import type { TaskItem, Habit, HabitLog, ClassSlot, Course, Assignment, Exam } from '../db/schema';
+import { computeDayScore } from '../lib/dayScore';
+import { triggerHaptic } from '../lib/haptics';
 
 export const TodayDashboard: React.FC = () => {
   const navigate = useNavigate();
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
 
-  // Data states for Day Score & Timeline
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [habits, setHabits] = useState<Habit[]>([]);
   const [habitLogs, setHabitLogs] = useState<HabitLog[]>([]);
   const [todaySpendPaise, setTodaySpendPaise] = useState<number>(0);
-  const [safeDailyLimitPaise, setSafeDailyLimitPaise] = useState<number>(20000); // ₹200 default
+  const [safeDailyLimitPaise, setSafeDailyLimitPaise] = useState<number>(20000);
   const [courses, setCourses] = useState<Course[]>([]);
   const [slots, setSlots] = useState<ClassSlot[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [exams, setExams] = useState<Exam[]>([]);
 
   const todayISO = new Date().toISOString().split('T')[0];
 
   useEffect(() => {
-    const loadDashboardData = async () => {
+    const loadData = async () => {
       try {
         const t = await db.tasks.toArray();
         const h = await db.habits.toArray();
@@ -49,6 +32,7 @@ export const TodayDashboard: React.FC = () => {
         const c = await db.courses.toArray();
         const s = await db.classSlots.toArray();
         const a = await db.assignments.toArray();
+        const e = await db.exams.toArray();
 
         setTasks(t.filter((item) => !item.deletedAt));
         setHabits(h.filter((item) => !item.archived));
@@ -56,30 +40,27 @@ export const TodayDashboard: React.FC = () => {
         setCourses(c);
         setSlots(s);
         setAssignments(a);
+        setExams(e);
 
-        // Calculate today's spend
         const startOfToday = new Date().setHours(0, 0, 0, 0);
         const endOfToday = new Date().setHours(23, 59, 59, 999);
         const spentToday = exp
-          .filter((e) => !e.deletedAt && e.createdAt >= startOfToday && e.createdAt <= endOfToday)
-          .reduce((sum, e) => sum + e.amountPaise, 0);
+          .filter((item) => !item.deletedAt && item.createdAt >= startOfToday && item.createdAt <= endOfToday)
+          .reduce((sum, item) => sum + item.amountPaise, 0);
         setTodaySpendPaise(spentToday);
 
-        // Fetch user budget setting if available
         const budgetSetting = await db.settings.get('monthlyBudget');
         if (budgetSetting && typeof budgetSetting.value === 'number') {
           const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
           setSafeDailyLimitPaise(Math.round((budgetSetting.value * 100) / daysInMonth));
         }
       } catch {
-        // offline fallback
+        // local-first fallback
       }
     };
-
-    loadDashboardData();
+    loadData();
   }, []);
 
-  // Compute 0-100 Day Score
   const dayScore = useMemo(() => {
     const startOfToday = new Date().setHours(0, 0, 0, 0);
     const endOfToday = new Date().setHours(23, 59, 59, 999);
@@ -102,143 +83,248 @@ export const TodayDashboard: React.FC = () => {
     });
   }, [tasks, habits, habitLogs, todaySpendPaise, safeDailyLimitPaise, todayISO]);
 
-  // Greeting based on time of day
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
 
-  // Keyboard shortcut Cmd+K / Ctrl+K
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        setIsSearchOpen(true);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  // Toggle habit tap with tactile feedback
+  const handleToggleHabit = async (habitId: string) => {
+    triggerHaptic(12);
+    const existing = habitLogs.find((l) => l.habitId === habitId && l.dateISO === todayISO);
+    const nextVal = existing && existing.value > 0 ? 0 : 1;
+
+    if (existing) {
+      await db.habitLogs.update(existing.id, { value: nextVal, updatedAt: Date.now() });
+    } else {
+      await db.habitLogs.add({
+        id: `hl_${Date.now()}`,
+        habitId,
+        dateISO: todayISO,
+        value: 1,
+        updatedAt: Date.now(),
+      });
+    }
+
+    const hl = await db.habitLogs.toArray();
+    setHabitLogs(hl);
+  };
+
+  // Dayline schedule items for today
+  const daylineItems = [
+    { time: '08:30', title: 'Data Structures & Algorithms', detail: 'Prof. Sharma • Room 304', color: '#38BDF8', done: hour >= 10 },
+    { time: '11:15', title: 'Database Management Systems', detail: 'Lab Complex 2 • Hall B', color: '#FFB020', done: hour >= 13 },
+    { time: '13:00', title: 'Hostel Mess Lunch', detail: 'North Wing • Special Thali', color: '#34D399', done: hour >= 14 },
+    { time: '15:30', title: 'Computer Networks Seminar', detail: 'Auditorium • Guest Lecture', color: '#A78BFA', done: hour >= 17 },
+    { time: '19:30', title: 'Dinner & Study Group', detail: 'Library Floor 3', color: '#FF4D36', done: false },
+  ];
 
   return (
-    <div className="pb-28 pt-2 max-w-6xl mx-auto">
-      {/* Top Bar with Greeting & Search */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
-            {format(new Date(), 'EEEE, MMMM d, yyyy')}
-          </span>
-          <h1 className="font-display font-black text-2xl sm:text-3xl text-text">
-            {greeting}, Scholar
-          </h1>
-        </div>
+    <div className="relative pt-2 pb-16">
+      {/* Living Sky Ambient Gradient Overlay */}
+      <div
+        aria-hidden="true"
+        className="absolute -top-12 left-0 right-0 h-[380px] pointer-events-none -z-10 bg-[radial-gradient(ellipse_at_top,#102A45_0%,#0A121D_45%,transparent_75%)] opacity-70"
+      />
 
-        {/* Global Search Button (on mobile/desktop) */}
-        <button
-          type="button"
-          onClick={() => setIsSearchOpen(true)}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-surface border border-border hover:border-primary text-text-muted hover:text-text transition-all shadow-sm"
-          title="Search anything (Cmd+K)"
-        >
-          <Search className="w-4 h-4 text-primary" />
-          <span className="text-xs font-mono hidden sm:inline">Search OS</span>
-          <kbd className="hidden sm:inline text-[9px] font-mono px-1.5 py-0.5 rounded bg-raised-surface border border-border/50 text-text-muted">
-            ⌘K
-          </kbd>
-        </button>
+      {/* 1. EDITORIAL GREETING */}
+      <div className="mb-8">
+        <span className="text-[11px] font-mono tracking-widest text-[#8A93A0] uppercase block mb-1">
+          {format(new Date(), 'EEEE • MMMM d')}
+        </span>
+        <h1 className="text-4xl sm:text-5xl font-extralight tracking-tight leading-[0.95] text-[var(--color-text)]">
+          Good {timeOfDay}, <br />
+          <span className="font-extrabold text-[#F4F1EA]">Scholar.</span>
+        </h1>
       </div>
 
-      {/* Responsive Grid Layout: 2 Columns on Desktop */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Main Column (7 cols on lg) */}
-        <div className="lg:col-span-7 space-y-6">
-          {/* Day Score Hero Card */}
-          <div className="relative overflow-hidden p-6 rounded-3xl bg-gradient-to-br from-surface to-raised-surface border border-primary/25 shadow-xl shadow-primary/5 backdrop-blur-md">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-primary flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5" /> TODAY'S BALANCE SCORE
-                </span>
-                <h3 className="font-display font-black text-4xl text-text mt-1">
-                  {dayScore.score}
-                  <span className="text-lg text-text-muted font-normal"> / 100</span>
-                </h3>
-                <p className="text-xs text-text-muted mt-1 max-w-sm">{dayScore.summary}</p>
-              </div>
+      {/* 2. HERO DAY SCORE RING (Freestanding, No Card Container) */}
+      <div className="py-4 mb-8 flex items-center justify-between border-y border-white/5">
+        <div className="space-y-1">
+          <div className="flex items-center gap-1.5 text-[#FFB020] text-xs font-mono font-bold tracking-wider uppercase">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Balance Score</span>
+          </div>
+          <p className="text-xs text-[#8A93A0] font-light max-w-[210px] leading-relaxed">
+            {dayScore.summary}
+          </p>
 
-              {/* Circular Score Gauge */}
-              <div className="relative flex items-center justify-center w-24 h-24 shrink-0">
-                <svg className="w-24 h-24 -rotate-90" viewBox="0 0 36 36">
-                  <path
-                    className="text-surface stroke-current"
-                    strokeWidth="3.5"
-                    fill="none"
-                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                  />
-                  <path
-                    className="text-primary stroke-current"
-                    strokeWidth="3.5"
-                    strokeDasharray={`${dayScore.score}, 100`}
-                    strokeLinecap="round"
-                    fill="none"
-                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                  />
-                </svg>
-                <div className="absolute text-center">
-                  <span className="text-xs font-mono font-bold text-primary">
-                    {dayScore.score >= 80 ? 'Zen' : dayScore.score >= 50 ? 'Steady' : 'Focus'}
-                  </span>
-                </div>
-              </div>
-            </div>
+          <div className="flex items-center gap-3 pt-2">
+            <span className="text-[10px] font-mono text-[#38BDF8]">
+              Tasks {dayScore.tasksScore}%
+            </span>
+            <span className="text-[10px] font-mono text-[#34D399]">
+              Habits {dayScore.habitsScore}%
+            </span>
+            <span className="text-[10px] font-mono text-[#FFB020]">
+              Budget {dayScore.moneyScore}%
+            </span>
+          </div>
+        </div>
 
-            {/* Breakdown Pills */}
-            <div className="grid grid-cols-3 gap-2 mt-5 pt-4 border-t border-border/50 text-[11px]">
-              <div className="p-2.5 rounded-xl bg-surface/80 border border-border/50 text-center">
-                <span className="text-text-muted block text-[10px]">Tasks</span>
-                <strong className="text-info font-mono font-semibold text-xs">
-                  {dayScore.tasksScore}%
-                </strong>
-              </div>
-              <div className="p-2.5 rounded-xl bg-surface/80 border border-border/50 text-center">
-                <span className="text-text-muted block text-[10px]">Habits</span>
-                <strong className="text-success font-mono font-semibold text-xs">
-                  {dayScore.habitsScore}%
-                </strong>
-              </div>
-              <div className="p-2.5 rounded-xl bg-surface/80 border border-border/50 text-center">
-                <span className="text-text-muted block text-[10px]">Budget</span>
-                <strong className="text-primary font-mono font-semibold text-xs">
-                  {dayScore.moneyScore}%
-                </strong>
-              </div>
-            </div>
+        {/* Circular Progress Gauge */}
+        <div className="relative flex items-center justify-center w-24 h-24 shrink-0">
+          <svg className="w-24 h-24 -rotate-90" viewBox="0 0 36 36">
+            <path
+              className="text-white/5 stroke-current"
+              strokeWidth="3.2"
+              fill="none"
+              d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+            />
+            <path
+              className="text-[#FFB020] stroke-current transition-all duration-700 ease-out"
+              strokeWidth="3.2"
+              strokeDasharray={`${dayScore.score}, 100`}
+              strokeLinecap="round"
+              fill="none"
+              d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+            />
+          </svg>
+          <div className="absolute text-center flex flex-col items-center">
+            <span className="font-extrabold text-2xl tabular-nums leading-none text-[#F4F1EA]">
+              {dayScore.score}
+            </span>
+            <span className="text-[9px] font-mono uppercase tracking-widest text-[#FFB020] mt-0.5 font-bold">
+              {dayScore.score >= 80 ? 'Zen' : dayScore.score >= 50 ? 'Steady' : 'Focus'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. HABIT STREAK ROW (Floating Pills) */}
+      {habits.length > 0 && (
+        <div className="mb-8">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-mono tracking-widest text-[#8A93A0] uppercase flex items-center gap-1.5">
+              <Flame className="w-3.5 h-3.5 text-[#FFB020]" />
+              Daily Habits
+            </span>
+            <button
+              type="button"
+              onClick={() => navigate('/app/plan')}
+              className="text-[11px] font-mono text-[#8A93A0] hover:text-[#FFB020] flex items-center gap-1"
+            >
+              All <ArrowRight className="w-3 h-3" />
+            </button>
           </div>
 
-          {/* Live NOW/NEXT Timetable Indicator */}
-          <NowNextCard />
+          <div className="flex gap-2.5 overflow-x-auto pb-2 scrollbar-none">
+            {habits.slice(0, 4).map((h) => {
+              const isDone = habitLogs.some((l) => l.habitId === h.id && l.dateISO === todayISO && l.value > 0);
+              return (
+                <button
+                  key={h.id}
+                  type="button"
+                  onClick={() => handleToggleHabit(h.id)}
+                  className={`pressable shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-full border transition-all ${
+                    isDone
+                      ? 'bg-[#34D399]/15 border-[#34D399]/40 text-[#34D399]'
+                      : 'bg-white/5 border-white/10 text-[#8A93A0] hover:text-[#F4F1EA]'
+                  }`}
+                >
+                  <span
+                    className={`w-4 h-4 rounded-full flex items-center justify-center border text-[9px] ${
+                      isDone ? 'bg-[#34D399] text-black border-[#34D399]' : 'border-current'
+                    }`}
+                  >
+                    {isDone && <Check className="w-3 h-3 stroke-[3]" />}
+                  </span>
+                  <span className="text-xs font-medium tracking-tight">{h.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
-          {/* Deadline Radar */}
-          <DeadlineRadarWidget onNavigate={() => navigate('/app/plan')} />
+      {/* 4. THE DAYLINE (Big Numerals, Glowing NOW Line, No Cards) */}
+      <div className="mb-10">
+        <div className="flex items-center justify-between mb-6">
+          <span className="text-[11px] font-mono tracking-widest text-[#8A93A0] uppercase">
+            Dayline Schedule
+          </span>
+          <span className="text-[11px] font-mono text-[#38BDF8] flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#38BDF8] animate-ping" />
+            {format(new Date(), 'hh:mm a')}
+          </span>
         </div>
 
-        {/* Side Column (5 cols on lg) */}
-        <div className="lg:col-span-5 space-y-6">
-          {/* Exam Chip Countdown */}
-          <ExamChipWidget onNavigate={() => navigate('/app/plan')} />
+        <div className="relative pl-2">
+          {/* Vertical connecting spine */}
+          <div className="absolute top-2 bottom-2 left-[58px] w-px bg-white/10" />
 
-          {/* Tasks Today Widget */}
-          <TasksTodayWidget onNavigateToTasks={() => navigate('/app/plan')} />
+          {/* Glowing Laser NOW Line */}
+          <div
+            className="relative py-2.5 flex items-center gap-3 my-2"
+            style={{
+              transform: `translateY(${Math.min(220, Math.max(0, (hour - 8) * 28))}px)`,
+            }}
+          >
+            <div className="w-[52px] text-right font-mono text-[10px] font-bold text-[#38BDF8] tracking-wider">
+              NOW
+            </div>
+            <div className="w-2.5 h-2.5 rounded-full bg-[#38BDF8] shadow-[0_0_12px_#38BDF8] shrink-0" />
+            <div className="flex-1 h-px bg-gradient-to-r from-[#38BDF8] to-transparent shadow-[0_0_8px_#38BDF8]" />
+          </div>
 
-          {/* Habits Row Widget */}
-          <HabitsRowWidget onNavigate={() => navigate('/app/plan')} />
+          {/* Schedule Rows */}
+          <div className="space-y-6">
+            {daylineItems.map((item, idx) => (
+              <div
+                key={idx}
+                className={`flex items-start gap-4 transition-opacity duration-300 ${
+                  item.done ? 'opacity-40' : 'opacity-100'
+                }`}
+              >
+                {/* Big Time Numeral on left */}
+                <div className="w-[52px] pt-0.5 text-right font-mono text-sm font-semibold tracking-tight text-[#8A93A0] tabular-nums">
+                  {item.time}
+                </div>
+
+                {/* Accent Color Bar */}
+                <div
+                  className="w-1 self-stretch rounded-full shrink-0"
+                  style={{ backgroundColor: item.color }}
+                />
+
+                {/* Event Typography */}
+                <div className="flex-1 pb-1">
+                  <h3 className="text-sm font-semibold text-[#F4F1EA] tracking-tight">
+                    {item.title}
+                  </h3>
+                  <p className="text-xs text-[#8A93A0] font-light mt-0.5">
+                    {item.detail}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
-      {/* Global Search Modal */}
-      <GlobalSearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        onNavigate={(route) => navigate(route)}
-      />
+      {/* 5. URGENT EXAM BANNER (If Any) */}
+      {exams.length > 0 && (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            triggerHaptic(10);
+            navigate('/app/plan');
+          }}
+          className="pressable mt-4 p-4 rounded-2xl bg-gradient-to-r from-[#140705] to-[#1F0C08] border border-[#FF4D36]/30 flex items-center justify-between"
+        >
+          <div className="flex items-center gap-3">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#FF4D36] animate-pulse" />
+            <div>
+              <span className="text-[10px] font-mono uppercase tracking-widest text-[#FF4D36] font-bold block">
+                EXAM COUNTDOWN
+              </span>
+              <h4 className="text-sm font-extrabold text-[#F4F1EA]">
+                {exams[0].courseId || 'Semester Finals'}
+              </h4>
+            </div>
+          </div>
+          <ArrowRight className="w-4 h-4 text-[#FF4D36]" />
+        </div>
+      )}
     </div>
   );
 };
