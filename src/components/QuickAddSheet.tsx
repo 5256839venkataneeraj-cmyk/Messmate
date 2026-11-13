@@ -11,6 +11,7 @@ import {
   Calendar,
   Check,
 } from 'lucide-react';
+import { LiquidGlassTabs } from './LiquidGlassTabs';
 import { useAppStore } from '../store/useAppStore';
 import { Numpad } from './Numpad';
 import { CategoryIcon } from './CategoryIcon';
@@ -142,46 +143,18 @@ export const QuickAddSheet: React.FC = () => {
             transition={{ type: 'spring', damping: 28, stiffness: 350 }}
             className="relative z-10 w-full max-w-lg rounded-t-3xl bg-[var(--color-surface)] border-t border-[var(--color-border)] shadow-2xl p-5 pb-safe max-h-[92vh] overflow-y-auto flex flex-col gap-4"
           >
-            {/* Header: Mode Segmented Control + Close */}
+            {/* Header: Mode Liquid Glass Segmented Control + Close */}
             <div className="flex items-center justify-between pb-1">
-              <div className="flex items-center bg-[var(--color-raised)] p-1 rounded-xl border border-[var(--color-border-sm)]">
-                <button
-                  type="button"
-                  onClick={() => setMode('expense')}
-                  className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                    mode === 'expense'
-                      ? 'bg-[var(--color-primary)] text-black shadow-sm'
-                      : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
-                  }`}
-                >
-                  <DollarSign size={13} />
-                  Expense
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode('task')}
-                  className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                    mode === 'task'
-                      ? 'bg-[var(--color-primary)] text-black shadow-sm'
-                      : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
-                  }`}
-                >
-                  <CheckSquare size={13} />
-                  Task
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode('note')}
-                  className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                    mode === 'note'
-                      ? 'bg-[var(--color-primary)] text-black shadow-sm'
-                      : 'text-[var(--color-muted)] hover:text-[var(--color-text)]'
-                  }`}
-                >
-                  <FileText size={13} />
-                  Note
-                </button>
-              </div>
+              <LiquidGlassTabs
+                tabs={[
+                  { id: 'expense', label: 'Expense', icon: DollarSign },
+                  { id: 'task', label: 'Task', icon: CheckSquare },
+                  { id: 'note', label: 'Note', icon: FileText },
+                ]}
+                activeTab={mode}
+                onChange={(id) => setMode(id as QuickMode)}
+                ariaLabel="Quick log category"
+              />
 
               <button
                 type="button"

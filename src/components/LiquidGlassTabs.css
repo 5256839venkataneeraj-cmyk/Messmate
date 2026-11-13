@@ -1,0 +1,384 @@
+/* ============================================================
+   Liquid Glass Tab Switch Styles
+   ============================================================ */
+
+.liquid-glass-container {
+  --lens-radius: 9999px;
+  --refraction: 14px;
+  --rim-light: rgba(255, 255, 255, 0.4);
+  --glint-speed: 7s;
+  --spring-stiffness: 300;
+  --spring-damping: 22;
+  --squeeze-max: 1.25;
+  --liquid-accent: var(--color-primary, #FFB020);
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+  max-width: 100%;
+}
+
+/* ------------------------------------------------------------
+   1. The Track Layer
+   ------------------------------------------------------------ */
+.liquid-glass-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: var(--lens-radius);
+  background: rgba(18, 22, 27, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 
+    inset 0 1.5px 3px rgba(0, 0, 0, 0.45),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.04),
+    0 2px 12px rgba(0, 0, 0, 0.25);
+  overflow: visible;
+  isolation: isolate;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+[data-theme='light'] .liquid-glass-track {
+  background: rgba(240, 242, 245, 0.75);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 
+    inset 0 1.5px 3px rgba(0, 0, 0, 0.06),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.8),
+    0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+/* Texture behind the lens to refract (fine tick marks & micro gradient) */
+.liquid-glass-refraction-bg {
+  position: absolute;
+  inset: 2px;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.7;
+  background-image: 
+    radial-gradient(circle, rgba(255, 255, 255, 0.15) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 176, 32, 0.04) 0%, rgba(255, 255, 255, 0.02) 50%, rgba(106, 169, 255, 0.04) 100%);
+  background-size: 8px 8px, 100% 100%;
+}
+
+[data-theme='light'] .liquid-glass-refraction-bg {
+  opacity: 0.5;
+  background-image: 
+    radial-gradient(circle, rgba(0, 0, 0, 0.12) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 176, 32, 0.08) 0%, rgba(0, 0, 0, 0.02) 50%, rgba(61, 220, 151, 0.08) 100%);
+}
+
+/* ------------------------------------------------------------
+   Base Tab Buttons (uncovered resting state)
+   ------------------------------------------------------------ */
+.liquid-glass-tabs-base {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  z-index: 1;
+}
+
+.liquid-glass-tab-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--lens-radius);
+  border: none;
+  background: transparent;
+  color: var(--color-muted, #8A93A0);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, opacity 0.15s ease;
+  outline: none;
+}
+
+.liquid-glass-tab-btn:hover {
+  color: var(--color-text, #F4F1EA);
+}
+
+[data-theme='light'] .liquid-glass-tab-btn {
+  color: #5A6475;
+}
+
+[data-theme='light'] .liquid-glass-tab-btn:hover {
+  color: #0B0D10;
+}
+
+.liquid-glass-tab-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-bg, #0B0D10), 0 0 0 4px var(--liquid-accent);
+  z-index: 10;
+}
+
+.liquid-glass-tab-btn .tab-icon {
+  width: 14px;
+  height: 14px;
+  opacity: 0.75;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.liquid-glass-tab-btn:hover .tab-icon {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------
+   2. The Liquid Glass Lens
+   ------------------------------------------------------------ */
+.liquid-glass-lens {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--lens-radius);
+  pointer-events: auto;
+  cursor: grab;
+  z-index: 5;
+  will-change: transform, width;
+  overflow: hidden;
+
+  /* Layered 3D glass box-shadows: top highlight, bottom shade, rim light, outer drop */
+  box-shadow:
+    inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -2px 5px 0 rgba(0, 0, 0, 0.5),
+    0 0 0 1px var(--rim-light),
+    0 4px 14px -1px rgba(0, 0, 0, 0.45),
+    0 8px 24px -2px rgba(255, 176, 32, 0.18);
+
+  /* Fallback glass backdrop-filter for Safari / Firefox */
+  backdrop-filter: blur(4px) saturate(1.6) brightness(1.15);
+  -webkit-backdrop-filter: blur(4px) saturate(1.6) brightness(1.15);
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 176, 32, 0.08) 50%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
+}
+
+[data-theme='light'] .liquid-glass-lens {
+  box-shadow:
+    inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -2px 4px 0 rgba(0, 0, 0, 0.12),
+    0 0 0 1px rgba(255, 255, 255, 0.7),
+    0 3px 12px -1px rgba(0, 0, 0, 0.1),
+    0 6px 20px -2px rgba(255, 176, 32, 0.22);
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(255, 176, 32, 0.12) 50%,
+    rgba(255, 255, 255, 0.4) 100%
+  );
+  backdrop-filter: blur(6px) saturate(1.8) brightness(1.05);
+  -webkit-backdrop-filter: blur(6px) saturate(1.8) brightness(1.05);
+}
+
+/* Chromium SVG Refraction Displacement Backdrop */
+.has-svg-lens .liquid-glass-lens {
+  backdrop-filter: url(#liquid-glass-filter) blur(2px) saturate(1.5) brightness(1.12);
+  -webkit-backdrop-filter: url(#liquid-glass-filter) blur(2px) saturate(1.5) brightness(1.12);
+}
+
+.liquid-glass-lens.is-dragging {
+  cursor: grabbing;
+}
+
+/* Chromatic dispersion edges (red/blue offset by 1-2px) */
+.lens-chromatic-red {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 1.5px 0 2px -0.5px rgba(255, 60, 60, 0.45);
+  mix-blend-mode: screen;
+}
+
+.lens-chromatic-blue {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset -1.5px 0 2px -0.5px rgba(60, 180, 255, 0.55);
+  mix-blend-mode: screen;
+}
+
+/* ------------------------------------------------------------
+   4. Orbiting Rainbow Glints & Specular Dots
+   ------------------------------------------------------------ */
+.lens-glints {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.glint-ring {
+  position: absolute;
+  inset: -100%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(255, 60, 60, 0.8) 18deg,
+    rgba(255, 210, 30, 0.9) 36deg,
+    rgba(50, 230, 130, 0.85) 54deg,
+    rgba(40, 190, 255, 0.9) 72deg,
+    rgba(180, 80, 255, 0.8) 90deg,
+    transparent 110deg,
+    transparent 180deg,
+    rgba(255, 70, 130, 0.75) 200deg,
+    rgba(255, 195, 45, 0.85) 218deg,
+    rgba(40, 220, 255, 0.85) 240deg,
+    transparent 260deg,
+    transparent 360deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 1.5px));
+  mix-blend-mode: screen;
+  animation: liquidOrbitSpin var(--glint-speed, 7s) linear infinite;
+  opacity: 0.85;
+}
+
+.liquid-glass-lens.is-moving .glint-ring {
+  animation-duration: calc(var(--glint-speed, 7s) * 0.28);
+}
+
+.specular-dot {
+  position: absolute;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 
+    0 0 4px 1px #ffffff,
+    0 0 9px 2px rgba(255, 255, 255, 0.75);
+  pointer-events: none;
+}
+
+.dot-top {
+  top: 1px;
+  left: 30%;
+  animation: liquidDriftTop var(--glint-speed, 7s) ease-in-out infinite alternate;
+}
+
+.dot-bottom {
+  bottom: 1.5px;
+  right: 30%;
+  animation: liquidDriftBottom var(--glint-speed, 7s) ease-in-out infinite alternate;
+}
+
+.liquid-glass-lens.is-moving .dot-top,
+.liquid-glass-lens.is-moving .dot-bottom {
+  animation-duration: calc(var(--glint-speed, 7s) * 0.28);
+}
+
+@keyframes liquidOrbitSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes liquidDriftTop {
+  0% { transform: translateX(0); opacity: 0.6; }
+  50% { opacity: 1; }
+  100% { transform: translateX(24px); opacity: 0.6; }
+}
+
+@keyframes liquidDriftBottom {
+  0% { transform: translateX(0); opacity: 0.6; }
+  50% { opacity: 1; }
+  100% { transform: translateX(-24px); opacity: 0.6; }
+}
+
+/* ------------------------------------------------------------
+   3. Label Darkening / Pixel-Aligned Counter-Translated Layer
+   ------------------------------------------------------------ */
+.lens-labels-clipper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.lens-labels-duplicate {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.lens-covered-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 14px;
+  white-space: nowrap;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #FFFFFF;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 12px rgba(255, 176, 32, 0.4);
+}
+
+[data-theme='light'] .lens-covered-tab {
+  color: #0B0D10;
+  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.8), 0 0 8px rgba(255, 176, 32, 0.35);
+}
+
+.tab-icon-covered {
+  width: 14px;
+  height: 14px;
+  color: var(--liquid-accent, #FFB020);
+  filter: drop-shadow(0 0 4px rgba(255, 176, 32, 0.6));
+}
+
+.tab-badge {
+  font-size: 0.6875rem;
+  font-family: 'JetBrains Mono', monospace;
+  padding: 1px 5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-muted, #8A93A0);
+}
+
+.tab-badge-covered {
+  font-size: 0.6875rem;
+  font-family: 'JetBrains Mono', monospace;
+  padding: 1px 5px;
+  border-radius: 9999px;
+  background: var(--liquid-accent, #FFB020);
+  color: #0B0D10;
+  font-weight: 800;
+}
+
+/* ------------------------------------------------------------
+   Prefers-Reduced-Motion Compliance
+   ------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  .liquid-glass-lens {
+    transition: transform 0.18s ease-out, width 0.18s ease-out !important;
+  }
+  .glint-ring,
+  .dot-top,
+  .dot-bottom {
+    animation: none !important;
+    display: none !important;
+  }
+}

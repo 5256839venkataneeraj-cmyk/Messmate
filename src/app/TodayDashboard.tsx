@@ -4,28 +4,35 @@ import {
   Sparkles,
   Search,
   CheckCircle2,
+  Calendar,
   Clock,
+  DollarSign,
+  GraduationCap,
+  UtensilsCrossed,
   ArrowRight,
-  Flame,
-  AlertCircle,
-  BookOpen,
 } from 'lucide-react';
 import { db } from '../db';
 import type { TaskItem, Habit, HabitLog, Expense, ClassSlot, Course, Assignment } from '../db/schema';
 import { computeDayScore } from '../lib/dayScore';
+import { NowNextCard } from '../features/timetable/widgets/NowNextCard';
+import { DeadlineRadarWidget } from '../features/assignments/widgets/DeadlineRadarWidget';
+import { ExamChipWidget } from '../features/assignments/widgets/ExamChipWidget';
+import { HabitsRowWidget } from '../features/habits/widgets/HabitsRowWidget';
+import { TasksTodayWidget } from '../features/tasks/widgets/TasksTodayWidget';
+import { GlobalSearchModal } from '../components/GlobalSearchModal';
 import { format } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
-import { hapticSuccess } from '../lib/haptics';
 
 export const TodayDashboard: React.FC = () => {
   const navigate = useNavigate();
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
 
-  // Data states
+  // Data states for Day Score & Timeline
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [habits, setHabits] = useState<Habit[]>([]);
   const [habitLogs, setHabitLogs] = useState<HabitLog[]>([]);
   const [todaySpendPaise, setTodaySpendPaise] = useState<number>(0);
-  const [safeDailyLimitPaise, setSafeDailyLimitPaise] = useState<number>(20000);
+  const [safeDailyLimitPaise, setSafeDailyLimitPaise] = useState<number>(20000); // ₹200 default
   const [courses, setCourses] = useState<Course[]>([]);
   const [slots, setSlots] = useState<ClassSlot[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -35,15 +42,13 @@ export const TodayDashboard: React.FC = () => {
   useEffect(() => {
     const loadDashboardData = async () => {
       try {
-        const [t, h, hl, exp, c, s, a] = await Promise.all([
-          db.tasks.toArray(),
-          db.habits.toArray(),
-          db.habitLogs.toArray(),
-          db.expenses.toArray(),
-          db.courses.toArray(),
-          db.classSlots.toArray(),
-          db.assignments.toArray(),
-        ]);
+        const t = await db.tasks.toArray();
+        const h = await db.habits.toArray();
+        const hl = await db.habitLogs.toArray();
+        const exp = await db.expenses.toArray();
+        const c = await db.courses.toArray();
+        const s = await db.classSlots.toArray();
+        const a = await db.assignments.toArray();
 
         setTasks(t.filter((item) => !item.deletedAt));
         setHabits(h.filter((item) => !item.archived));
@@ -52,6 +57,7 @@ export const TodayDashboard: React.FC = () => {
         setSlots(s);
         setAssignments(a);
 
+        // Calculate today's spend
         const startOfToday = new Date().setHours(0, 0, 0, 0);
         const endOfToday = new Date().setHours(23, 59, 59, 999);
         const spentToday = exp
@@ -59,6 +65,7 @@ export const TodayDashboard: React.FC = () => {
           .reduce((sum, e) => sum + e.amountPaise, 0);
         setTodaySpendPaise(spentToday);
 
+        // Fetch user budget setting if available
         const budgetSetting = await db.settings.get('monthlyBudget');
         if (budgetSetting && typeof budgetSetting.value === 'number') {
           const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
@@ -95,266 +102,143 @@ export const TodayDashboard: React.FC = () => {
     });
   }, [tasks, habits, habitLogs, todaySpendPaise, safeDailyLimitPaise, todayISO]);
 
-  // Greeting
+  // Greeting based on time of day
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
-  // Toggle task complete inline
-  const handleToggleTask = async (task: TaskItem) => {
-    const nextStatus = task.status === 'done' ? 'todo' : 'done';
-    hapticSuccess();
-    await db.tasks.update(task.id, {
-      status: nextStatus,
-      completedAt: nextStatus === 'done' ? Date.now() : undefined,
-    });
-    setTasks((prev) =>
-      prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t))
-    );
-  };
-
-  // Dayline items: unified events of the day
-  const daylineItems = useMemo(() => {
-    const list: Array<{
-      time: string;
-      title: string;
-      subtitle: string;
-      color: string;
-      isDone?: boolean;
-      action?: () => void;
-    }> = [];
-
-    // Classes for today (e.g. current day of week)
-    const dayOfWeek = new Date().getDay(); // 0 is Sunday
-    const todaySlots = slots.filter((s) => s.weekday === dayOfWeek);
-    todaySlots.forEach((slot) => {
-      const course = courses.find((c) => c.id === slot.courseId);
-      const startH = Math.floor(slot.startMin / 60).toString().padStart(2, '0');
-      const startM = (slot.startMin % 60).toString().padStart(2, '0');
-      const endH = Math.floor(slot.endMin / 60).toString().padStart(2, '0');
-      const endM = (slot.endMin % 60).toString().padStart(2, '0');
-      const timeStr = `${startH}:${startM}`;
-      list.push({
-        time: timeStr,
-        title: course ? course.name : 'Class Lecture',
-        subtitle: `${slot.room || 'Hall'} · ${startH}:${startM} - ${endH}:${endM}`,
-        color: '#569AFF',
-      });
-    });
-
-    // Today's tasks
-    const startOfToday = new Date().setHours(0, 0, 0, 0);
-    const endOfToday = new Date().setHours(23, 59, 59, 999);
-    tasks
-      .filter((t) => !t.dueAt || (t.dueAt >= startOfToday && t.dueAt <= endOfToday))
-      .forEach((t) => {
-        list.push({
-          time: t.dueAt ? format(new Date(t.dueAt), 'HH:mm') : 'Anytime',
-          title: t.title,
-          subtitle: t.status === 'done' ? 'Completed' : 'Task to finish',
-          color: t.priority === 'high' ? '#FF5D5D' : '#FFB020',
-          isDone: t.status === 'done',
-          action: () => handleToggleTask(t),
-        });
-      });
-
-    // Sort by time
-    list.sort((a, b) => a.time.localeCompare(b.time));
-
-    // Fallback if empty day
-    if (list.length === 0) {
-      list.push(
-        {
-          time: '08:30',
-          title: 'Campus Day Begins',
-          subtitle: 'Check timetable and assignments',
-          color: '#569AFF',
-        },
-        {
-          time: '12:30',
-          title: 'Lunch Break & Quick Log',
-          subtitle: 'Keep spend under daily allowance',
-          color: '#FFB020',
-        },
-        {
-          time: '18:00',
-          title: 'Evening Study & Review',
-          subtitle: 'Review deadlines in Plan hub',
-          color: '#3DDC97',
-        }
-      );
-    }
-    return list;
-  }, [slots, courses, tasks]);
-
-  // Current time ratio for glowing NOW line (0.0 to 1.0)
-  const currentHour = new Date().getHours() + new Date().getMinutes() / 60;
-  const nowPercent = Math.min(Math.max(((currentHour - 7) / 16) * 100, 10), 90);
+  // Keyboard shortcut Cmd+K / Ctrl+K
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        setIsSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   return (
-    <div className="relative min-h-screen px-5 pt-6 pb-24 text-[var(--color-text)]">
-      {/* 1. Full-Bleed Living Sky Background */}
-      <div className="absolute inset-0 -z-10 pointer-events-none overflow-hidden">
-        <div className="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-gradient-to-br from-[#FF8E72]/15 via-[#569AFF]/10 to-transparent blur-3xl" />
-        <div className="absolute top-1/2 -right-32 w-80 h-80 rounded-full bg-gradient-to-tr from-[#3DDC97]/10 via-[#FFB020]/8 to-transparent blur-3xl" />
-      </div>
-
-      {/* 2. Top Editorial Greeting with Huge Light Weight */}
-      <header className="mb-8">
-        <span className="text-[11px] font-mono tracking-widest uppercase text-[var(--color-muted)]">
-          {format(new Date(), 'EEEE · MMMM d')}
-        </span>
-        <h1 className="mt-1 font-extralight text-4xl sm:text-5xl tracking-tight text-[var(--color-text)] leading-tight">
-          {greeting},
-          <br />
-          <span className="font-extrabold text-[var(--color-text)]">Scholar.</span>
-        </h1>
-      </header>
-
-      {/* 3. Hero Day Score Ring (Oversized, Radial Aura, No Generic Card Box) */}
-      <section className="relative my-8 flex items-center justify-between p-6 rounded-[28px] bg-gradient-to-b from-white/[0.04] to-transparent border border-white/[0.08] backdrop-blur-xl shadow-2xl">
-        <div className="max-w-[200px]">
-          <span className="text-[10px] font-mono tracking-widest uppercase text-[var(--color-primary)] font-bold flex items-center gap-1.5">
-            <Sparkles size={12} />
-            DAY BALANCE
+    <div className="pb-28 pt-2 max-w-6xl mx-auto">
+      {/* Top Bar with Greeting & Search */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
+            {format(new Date(), 'EEEE, MMMM d, yyyy')}
           </span>
-          <div className="mt-2 text-5xl font-black font-display tracking-tight tabular-nums">
-            {dayScore.score}
-            <span className="text-xl font-light text-[var(--color-muted)]"> /100</span>
-          </div>
-          <p className="mt-2 text-xs font-light text-[var(--color-muted)] leading-relaxed">
-            {dayScore.summary}
-          </p>
+          <h1 className="font-display font-black text-2xl sm:text-3xl text-text">
+            {greeting}, Scholar
+          </h1>
         </div>
 
-        {/* Circular Progress Gauge */}
-        <div className="relative w-28 h-28 flex items-center justify-center shrink-0">
-          <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
-            <path
-              className="text-white/10 stroke-current"
-              strokeWidth="3.5"
-              fill="none"
-              d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-            />
-            <path
-              className="stroke-current text-[var(--color-primary)] transition-all duration-1000 ease-[var(--ease-out-expo)]"
-              strokeWidth="3.5"
-              strokeDasharray={`${dayScore.score}, 100`}
-              strokeLinecap="round"
-              fill="none"
-              d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-              style={{ filter: 'drop-shadow(0 0 12px rgba(255,176,32,0.6))' }}
-            />
-          </svg>
-          <div className="absolute text-center">
-            <span className="text-xs font-mono font-bold uppercase text-[var(--color-primary)]">
-              {dayScore.score >= 80 ? 'Optimal' : dayScore.score >= 50 ? 'Steady' : 'Alert'}
-            </span>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. Quick Highlights: Streaks & Budget Burn Strip */}
-      <section className="grid grid-cols-2 gap-3 mb-10">
-        <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/[0.06] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#FF5238]/15 border border-[#FF5238]/30 flex items-center justify-center text-[#FF5238]">
-            <Flame size={18} />
-          </div>
-          <div>
-            <div className="text-[10px] font-mono text-[var(--color-muted)] uppercase">STREAK</div>
-            <div className="text-sm font-bold font-mono">12 Days Active</div>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/[0.06] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#3DDC97]/15 border border-[#3DDC97]/30 flex items-center justify-center text-[#3DDC97]">
-            <Sparkles size={18} />
-          </div>
-          <div>
-            <div className="text-[10px] font-mono text-[var(--color-muted)] uppercase">SAFE LIMIT</div>
-            <div className="text-sm font-bold font-mono tabular-nums">
-              ₹{Math.round(safeDailyLimitPaise / 100)} /day
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 5. The Dayline: Pure Typography, Glowing NOW Line, Large Numerals */}
-      <section className="relative">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-extrabold font-display tracking-tight">The Dayline</h2>
-          <span className="text-xs font-mono text-[var(--color-muted)]">Chronological Flow</span>
-        </div>
-
-        <div className="relative pl-2">
-          {/* Glowing NOW Line Overlay */}
-          <div
-            className="absolute left-0 right-0 h-0.5 bg-[var(--color-primary)] z-20 flex items-center justify-end pr-2 transition-all duration-500"
-            style={{
-              top: `${nowPercent}%`,
-              boxShadow: '0 0 16px var(--color-primary)',
-            }}
-          >
-            <span className="px-2 py-0.5 rounded text-[9px] font-mono font-bold bg-[var(--color-primary)] text-black">
-              NOW
-            </span>
-          </div>
-
-          {/* Timeline Row Stream */}
-          <div className="space-y-6 relative border-l border-white/[0.08] ml-14 pl-6">
-            {daylineItems.map((item, idx) => (
-              <motion.div
-                key={idx}
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.4, delay: idx * 0.05 }}
-                className="relative group cursor-pointer"
-                onClick={item.action}
-              >
-                {/* Large time numeral pinned on left */}
-                <span className="absolute -left-[5.5rem] top-0 w-12 text-right font-mono text-sm font-extrabold text-[var(--color-muted)] group-hover:text-white transition-colors tabular-nums">
-                  {item.time}
-                </span>
-
-                {/* Vertical Color indicator dot */}
-                <span
-                  className="absolute -left-[1.85rem] top-1.5 w-2.5 h-2.5 rounded-full ring-4 ring-[var(--color-bg)] transition-transform group-hover:scale-125"
-                  style={{ backgroundColor: item.color }}
-                />
-
-                {/* Event Typography details (No card background) */}
-                <div className="pb-2">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`text-base font-bold tracking-tight transition-all ${
-                        item.isDone ? 'line-through opacity-40' : 'text-white'
-                      }`}
-                    >
-                      {item.title}
-                    </span>
-                    {item.isDone && <CheckCircle2 size={14} className="text-[#3DDC97]" />}
-                  </div>
-                  <p className="text-xs font-light text-[var(--color-muted)] mt-0.5">
-                    {item.subtitle}
-                  </p>
-                </div>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 6. Footer Link to Full Plan Hub */}
-      <div className="mt-12 text-center">
+        {/* Global Search Button (on mobile/desktop) */}
         <button
-          onClick={() => navigate('/app/plan')}
-          className="inline-flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-[var(--color-primary)] hover:underline active:scale-95 transition-transform"
+          type="button"
+          onClick={() => setIsSearchOpen(true)}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-surface border border-border hover:border-primary text-text-muted hover:text-text transition-all shadow-sm"
+          title="Search anything (Cmd+K)"
         >
-          View Full Plan & Deadlines
-          <ArrowRight size={14} />
+          <Search className="w-4 h-4 text-primary" />
+          <span className="text-xs font-mono hidden sm:inline">Search OS</span>
+          <kbd className="hidden sm:inline text-[9px] font-mono px-1.5 py-0.5 rounded bg-raised-surface border border-border/50 text-text-muted">
+            ⌘K
+          </kbd>
         </button>
       </div>
+
+      {/* Responsive Grid Layout: 2 Columns on Desktop */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Main Column (7 cols on lg) */}
+        <div className="lg:col-span-7 space-y-6">
+          {/* Day Score Hero Card */}
+          <div className="relative overflow-hidden p-6 rounded-3xl bg-gradient-to-br from-surface to-raised-surface border border-primary/25 shadow-xl shadow-primary/5 backdrop-blur-md">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-primary flex items-center gap-1">
+                  <Sparkles className="w-3.5 h-3.5" /> TODAY'S BALANCE SCORE
+                </span>
+                <h3 className="font-display font-black text-4xl text-text mt-1">
+                  {dayScore.score}
+                  <span className="text-lg text-text-muted font-normal"> / 100</span>
+                </h3>
+                <p className="text-xs text-text-muted mt-1 max-w-sm">{dayScore.summary}</p>
+              </div>
+
+              {/* Circular Score Gauge */}
+              <div className="relative flex items-center justify-center w-24 h-24 shrink-0">
+                <svg className="w-24 h-24 -rotate-90" viewBox="0 0 36 36">
+                  <path
+                    className="text-surface stroke-current"
+                    strokeWidth="3.5"
+                    fill="none"
+                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                  />
+                  <path
+                    className="text-primary stroke-current"
+                    strokeWidth="3.5"
+                    strokeDasharray={`${dayScore.score}, 100`}
+                    strokeLinecap="round"
+                    fill="none"
+                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                  />
+                </svg>
+                <div className="absolute text-center">
+                  <span className="text-xs font-mono font-bold text-primary">
+                    {dayScore.score >= 80 ? 'Zen' : dayScore.score >= 50 ? 'Steady' : 'Focus'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Breakdown Pills */}
+            <div className="grid grid-cols-3 gap-2 mt-5 pt-4 border-t border-border/50 text-[11px]">
+              <div className="p-2.5 rounded-xl bg-surface/80 border border-border/50 text-center">
+                <span className="text-text-muted block text-[10px]">Tasks</span>
+                <strong className="text-info font-mono font-semibold text-xs">
+                  {dayScore.tasksScore}%
+                </strong>
+              </div>
+              <div className="p-2.5 rounded-xl bg-surface/80 border border-border/50 text-center">
+                <span className="text-text-muted block text-[10px]">Habits</span>
+                <strong className="text-success font-mono font-semibold text-xs">
+                  {dayScore.habitsScore}%
+                </strong>
+              </div>
+              <div className="p-2.5 rounded-xl bg-surface/80 border border-border/50 text-center">
+                <span className="text-text-muted block text-[10px]">Budget</span>
+                <strong className="text-primary font-mono font-semibold text-xs">
+                  {dayScore.moneyScore}%
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          {/* Live NOW/NEXT Timetable Indicator */}
+          <NowNextCard />
+
+          {/* Deadline Radar */}
+          <DeadlineRadarWidget onNavigate={() => navigate('/app/plan')} />
+        </div>
+
+        {/* Side Column (5 cols on lg) */}
+        <div className="lg:col-span-5 space-y-6">
+          {/* Exam Chip Countdown */}
+          <ExamChipWidget onNavigate={() => navigate('/app/plan')} />
+
+          {/* Tasks Today Widget */}
+          <TasksTodayWidget onNavigateToTasks={() => navigate('/app/plan')} />
+
+          {/* Habits Row Widget */}
+          <HabitsRowWidget onNavigate={() => navigate('/app/plan')} />
+        </div>
+      </div>
+
+      {/* Global Search Modal */}
+      <GlobalSearchModal
+        isOpen={isSearchOpen}
+        onClose={() => setIsSearchOpen(false)}
+        onNavigate={(route) => navigate(route)}
+      />
     </div>
   );
 };
-
-export default TodayDashboard;

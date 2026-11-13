@@ -1,29 +1,36 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import { ArrowRight, Sparkles, Clock, CheckCircle2, Flame, AlertCircle } from 'lucide-react';
+import {
+  ArrowRight,
+  Download,
+  Zap,
+  Shield,
+  WifiOff,
+  Smartphone,
+  Utensils,
+  Coffee,
+  Car,
+  Printer,
+  RotateCcw,
+  Sparkles,
+} from 'lucide-react';
 import { HeroShader } from './HeroShader';
 import { CustomCursor } from './CustomCursor';
-import { SplitText } from './textSplitter';
+import { Marquee } from './Marquee';
+import { LandingNav } from './LandingNav';
 
 gsap.registerPlugin(ScrollTrigger);
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
-  const [masterProgress, setMasterProgress] = useState(0);
-  const [preloaderDone, setPreloaderDone] = useState(false);
-  const [preloaderPercent, setPreloaderPercent] = useState(0);
-  const [isWiping, setIsWiping] = useState(false);
-  const [activeChip, setActiveChip] = useState<'idle' | 'tap' | 'drop' | 'done'>('idle');
-
   const containerRef = useRef<HTMLDivElement>(null);
-  const phoneRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const preloaderRef = useRef<HTMLDivElement>(null);
+  const heroRef = useRef<HTMLDivElement>(null);
+  const phoneMockupRef = useRef<HTMLDivElement>(null);
 
-  // Skip landing if opened in standalone mode
+  // Standalone mode check: if app opened as PWA, skip landing and open app directly!
   useEffect(() => {
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
@@ -33,39 +40,11 @@ export const LandingPage: React.FC = () => {
     }
   }, [navigate]);
 
-  // Preloader: Water fill 0 to 100%, then splits upward
+  // Lenis Smooth Scroll Setup
   useEffect(() => {
-    let p = 0;
-    const interval = setInterval(() => {
-      p += 3;
-      if (p >= 100) {
-        p = 100;
-        setPreloaderPercent(100);
-        clearInterval(interval);
-        setTimeout(() => {
-          if (preloaderRef.current) {
-            gsap.to(preloaderRef.current, {
-              yPercent: -100,
-              opacity: 0,
-              duration: 0.8,
-              ease: 'power3.inOut',
-              onComplete: () => setPreloaderDone(true),
-            });
-          } else {
-            setPreloaderDone(true);
-          }
-        }, 300);
-      } else {
-        setPreloaderPercent(p);
-      }
-    }, 24);
-    return () => clearInterval(interval);
-  }, []);
-
-  // Lenis Smooth Scroll Setup with GSAP Ticker
-  useEffect(() => {
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReducedMotion) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
 
     const lenis = new Lenis({
       duration: 1.2,
@@ -74,706 +53,585 @@ export const LandingPage: React.FC = () => {
     });
 
     lenis.on('scroll', ScrollTrigger.update);
-    const updateTicker = (time: number) => {
+
+    const updateLenis = (time: number) => {
       lenis.raf(time * 1000);
     };
 
-    gsap.ticker.add(updateTicker);
+    gsap.ticker.add(updateLenis);
     gsap.ticker.lagSmoothing(0);
 
     return () => {
-      gsap.ticker.remove(updateTicker);
+      gsap.ticker.remove(updateLenis);
       lenis.destroy();
       ScrollTrigger.getAll().forEach(t => t.kill());
     };
   }, []);
 
-  // Master Scroll Progress & Procedural Canvas Tide / Coin Ripple
+  // GSAP ScrollTrigger Scenes
   useEffect(() => {
-    const handleScroll = () => {
-      const scrollY = window.scrollY;
-      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-      const progress = docHeight > 0 ? Math.min(Math.max(scrollY / docHeight, 0), 1) : 0;
-      setMasterProgress(progress);
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-
-    // Canvas Frame Sequence: render coin ripple and tide
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let animId: number;
-    let time = 0;
-
-    const renderCanvas = () => {
-      animId = requestAnimationFrame(renderCanvas);
-      time += 0.03;
-      const w = (canvas.width = canvas.parentElement?.clientWidth || window.innerWidth);
-      const h = (canvas.height = canvas.parentElement?.clientHeight || window.innerHeight);
-
-      ctx.clearRect(0, 0, w, h);
-
-      // Water Tide level corresponds to masterProgress
-      // Starts medium (0.4h), rises or drains depending on chapter
-      const tideY = h * (0.55 + Math.sin(time) * 0.02 + (1 - masterProgress) * 0.2);
-
-      // Draw fluid tide wave
-      ctx.beginPath();
-      ctx.moveTo(0, tideY);
-      for (let x = 0; x <= w; x += 20) {
-        const y = tideY + Math.sin(x * 0.01 + time) * 12 + Math.cos(x * 0.02 - time * 0.8) * 8;
-        ctx.lineTo(x, y);
-      }
-      ctx.lineTo(w, h);
-      ctx.lineTo(0, h);
-      ctx.closePath();
-
-      // Tide color shifts with chapter
-      const grad = ctx.createLinearGradient(0, tideY, 0, h);
-      if (masterProgress < 0.3) {
-        grad.addColorStop(0, 'rgba(255, 142, 114, 0.15)');
-        grad.addColorStop(1, 'rgba(10, 13, 20, 0.7)');
-      } else if (masterProgress < 0.6) {
-        grad.addColorStop(0, 'rgba(26, 209, 181, 0.22)');
-        grad.addColorStop(1, 'rgba(7, 12, 24, 0.85)');
-      } else if (masterProgress < 0.8) {
-        grad.addColorStop(0, 'rgba(255, 82, 56, 0.22)');
-        grad.addColorStop(1, 'rgba(14, 9, 9, 0.85)');
-      } else {
-        grad.addColorStop(0, 'rgba(157, 101, 255, 0.25)');
-        grad.addColorStop(1, 'rgba(5, 7, 11, 0.95)');
-      }
-      ctx.fillStyle = grad;
-      ctx.fill();
-
-      // Coin drop ripples if in Noon chapter
-      if (masterProgress >= 0.25 && masterProgress <= 0.45) {
-        const rippleR = ((time * 30) % 120) + 10;
-        ctx.strokeStyle = `rgba(255, 179, 25, ${Math.max(0, 1 - rippleR / 120)})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(w * 0.5, tideY + 40, rippleR * 1.6, rippleR * 0.6, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    };
-    renderCanvas();
-
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-      cancelAnimationFrame(animId);
-    };
-  }, [masterProgress]);
-
-  // GSAP ScrollTrigger Chapters Pinning & Scrubbing
-  useEffect(() => {
-    if (!preloaderDone) return;
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReducedMotion) return;
 
     const ctx = gsap.context(() => {
-      // Hero phone reveal
-      if (phoneRef.current) {
-        gsap.fromTo(
-          phoneRef.current,
-          { y: 200, opacity: 0, rotateX: 18, rotateZ: -4 },
-          {
-            y: 0,
-            opacity: 1,
-            rotateX: 0,
-            rotateZ: 0,
-            duration: 1.4,
-            ease: 'expo.out',
-            scrollTrigger: {
-              trigger: '#hero-section',
-              start: 'top 80%',
-              end: 'bottom top',
-              scrub: 1,
-            },
-          }
-        );
-      }
-
-      // DAWN Chapter (Pinned): NOW line travels down
-      ScrollTrigger.create({
-        trigger: '#dawn-chapter',
-        start: 'top top',
-        end: '+=120%',
-        pin: true,
-        scrub: 1,
-        onUpdate: self => {
-          gsap.to('#dawn-now-line', {
-            top: `${self.progress * 85}%`,
-            duration: 0.1,
-            overwrite: 'auto',
-          });
-        },
-      });
-
-      // NOON Chapter (Pinned): 3-tap Quick Log coin drop
-      ScrollTrigger.create({
-        trigger: '#noon-chapter',
-        start: 'top top',
-        end: '+=120%',
-        pin: true,
-        scrub: 1,
-        onUpdate: self => {
-          if (self.progress < 0.3) {
-            setActiveChip('idle');
-          } else if (self.progress < 0.6) {
-            setActiveChip('tap');
-          } else if (self.progress < 0.85) {
-            setActiveChip('drop');
-          } else {
-            setActiveChip('done');
-          }
-        },
-      });
-
-      // DUSK Chapter (Pinned horizontal strip)
-      const duskStrip = document.getElementById('dusk-strip');
-      if (duskStrip) {
-        gsap.to(duskStrip, {
-          x: () => -(duskStrip.scrollWidth - window.innerWidth + 80),
-          ease: 'none',
+      // 1. Hero floating phone tilt on mouse/scroll
+      if (phoneMockupRef.current) {
+        gsap.to(phoneMockupRef.current, {
+          y: -40,
+          rotationZ: -2,
           scrollTrigger: {
-            trigger: '#dusk-chapter',
+            trigger: heroRef.current,
             start: 'top top',
-            end: () => `+=${duskStrip.scrollWidth}`,
-            pin: true,
-            scrub: 1,
-            invalidateOnRefresh: true,
+            end: 'bottom top',
+            scrub: true,
           },
         });
       }
 
-      // NIGHT Chapter: Star constellation lines
-      ScrollTrigger.create({
-        trigger: '#night-chapter',
-        start: 'top 70%',
-        end: 'bottom 40%',
-        scrub: 1,
-        onUpdate: self => {
-          gsap.to('.constellation-line', {
-            strokeDashoffset: (1 - self.progress) * 400,
-            opacity: self.progress,
-            duration: 0.2,
-          });
+      // 2. The Problem scrubbed scene: receipts and cash flying away
+      gsap.fromTo(
+        '.problem-item',
+        { y: 0, opacity: 1, scale: 1 },
+        {
+          y: -150,
+          opacity: 0,
+          scale: 0.8,
+          stagger: 0.1,
+          scrollTrigger: {
+            trigger: '#problem',
+            start: 'top 70%',
+            end: 'bottom 30%',
+            scrub: 1,
+          },
+        }
+      );
+
+      // 3. 3-Second Log scrubbed timer sequence
+      const logTl = gsap.timeline({
+        scrollTrigger: {
+          trigger: '#speed',
+          start: 'top center',
+          end: 'bottom center',
+          scrub: 1,
         },
       });
+      logTl
+        .fromTo('.log-step-1', { opacity: 0.3, scale: 0.95 }, { opacity: 1, scale: 1 })
+        .fromTo('.log-timer', { innerText: 0 }, { innerText: 2.4, snap: { innerText: 0.1 } }, '<')
+        .fromTo('.log-step-2', { opacity: 0, y: 15 }, { opacity: 1, y: 0 })
+        .fromTo('.log-step-3', { opacity: 0, y: 15 }, { opacity: 1, y: 0 });
+
+      // 4. Burn-rate gauge scrub from green to amber to red
+      gsap.fromTo(
+        '.gauge-scrub-arc',
+        { strokeDashoffset: 350, stroke: '#3DDC97' },
+        {
+          strokeDashoffset: 80,
+          stroke: '#FF5D5D',
+          scrollTrigger: {
+            trigger: '#gauge-scene',
+            start: 'top 75%',
+            end: 'bottom 45%',
+            scrub: 1,
+          },
+        }
+      );
     }, containerRef);
 
     return () => ctx.revert();
-  }, [preloaderDone]);
-
-  // Circle Wipe navigation to /app
-  const handleLaunchApp = (e?: React.MouseEvent) => {
-    if (e) e.preventDefault();
-    setIsWiping(true);
-    setTimeout(() => {
-      navigate('/app');
-    }, 600);
-  };
+  }, []);
 
   return (
-    <div
-      ref={containerRef}
-      className="relative min-h-screen bg-[#0A0D14] text-[#F4F1EA] font-sans selection:bg-[#FFB020] selection:text-black overflow-x-hidden"
-    >
+    <div ref={containerRef} className="relative bg-[var(--color-bg)] text-[var(--color-text)] overflow-hidden">
       <CustomCursor />
+      <LandingNav />
 
-      {/* Circle Wipe Overlay */}
-      <div
-        className={`fixed inset-0 z-[99999] bg-[#0B0D10] pointer-events-none transition-all duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          isWiping ? 'clip-wipe-active' : 'clip-wipe-inactive'
-        }`}
-        style={{
-          clipPath: isWiping ? 'circle(150% at 50% 50%)' : 'circle(0% at 50% 50%)',
-        }}
-      />
-
-      {/* Full-Screen Shader & Procedural Canvas Background */}
-      <HeroShader progress={masterProgress} />
-      <canvas
-        ref={canvasRef}
-        className="fixed inset-0 w-full h-full pointer-events-none z-[1] opacity-75"
-      />
-
-      {/* 0. PRELOADER */}
-      {!preloaderDone && (
-        <div
-          ref={preloaderRef}
-          className="fixed inset-0 z-[100000] bg-[#0A0D14] flex flex-col items-center justify-center p-6"
-        >
-          <div className="relative text-center w-full max-w-5xl">
-            {/* Outline Text */}
-            <h1
-              className="font-extrabold tracking-[-0.05em] uppercase text-transparent select-none"
-              style={{
-                fontSize: 'clamp(52px, 16vw, 180px)',
-                WebkitTextStroke: '1px rgba(255, 255, 255, 0.25)',
-                lineHeight: 0.9,
-              }}
-            >
-              Messmate
-            </h1>
-            {/* Water Fill Layer */}
-            <div
-              className="absolute inset-0 overflow-hidden text-center transition-all duration-75"
-              style={{
-                height: `${preloaderPercent}%`,
-                bottom: 0,
-                top: 'auto',
-              }}
-            >
-              <h1
-                className="font-extrabold tracking-[-0.05em] uppercase text-[#FF8E72] select-none"
-                style={{
-                  fontSize: 'clamp(52px, 16vw, 180px)',
-                  lineHeight: 0.9,
-                  filter: 'drop-shadow(0 0 24px rgba(255,142,114,0.6))',
-                }}
-              >
-                Messmate
-              </h1>
-            </div>
-          </div>
-          <div className="mt-8 flex items-center gap-4 text-xs tracking-widest uppercase text-white/50 font-mono">
-            <span>Draining Hostel Chaos</span>
-            <span className="text-[#FF8E72] font-bold">{preloaderPercent}%</span>
-          </div>
-        </div>
-      )}
-
-      {/* TOP FLOATING NAV */}
-      <nav className="fixed top-0 left-0 right-0 z-50 px-6 py-6 flex items-center justify-between mix-blend-difference pointer-events-auto">
-        <a
-          href="/"
-          className="font-extrabold tracking-[-0.05em] text-xl uppercase hover:opacity-80 transition-opacity"
-        >
-          Messmate
-        </a>
-        <div className="flex items-center gap-6">
-          <span className="text-xs font-mono text-white/60 hidden sm:inline-block">
-            DAY PROGRESS {Math.round(masterProgress * 100)}%
-          </span>
-          <button
-            onClick={handleLaunchApp}
-            className="px-5 py-2.5 rounded-full bg-white text-black text-xs font-bold uppercase tracking-wider hover:scale-105 active:scale-95 transition-transform"
-          >
-            Launch App
-          </button>
-        </div>
-      </nav>
-
-      {/* 1. HERO SECTION (Dawn Sky) */}
+      {/* ============================================================
+          SECTION 1: HERO
+          ============================================================ */}
       <section
-        id="hero-section"
-        className="relative z-10 min-h-screen flex flex-col justify-between pt-32 pb-16 px-6 sm:px-12 max-w-7xl mx-auto"
+        ref={heroRef}
+        className="relative min-h-screen flex flex-col items-center justify-center pt-28 pb-16 px-6 text-center"
       >
-        <div className="max-w-4xl">
-          <p className="text-xs font-mono tracking-widest uppercase text-[#FF8E72] mb-4 flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#FF8E72] animate-pulse" />
-            06:00 AM · Dawn Over Campus
-          </p>
-          <h1
-            className="font-extrabold tracking-[-0.05em] leading-[0.9] text-white"
-            style={{ fontSize: 'clamp(48px, 13vw, 180px)' }}
-          >
-            <SplitText>Your money ebbs.</SplitText>
-            <br />
-            <span className="text-white/40">
-              <SplitText>Your day flows.</SplitText>
-            </span>
-          </h1>
-          <p className="mt-8 text-base sm:text-lg text-white/60 font-light max-w-xl leading-relaxed">
-            Hostel life isn't a spreadsheet. Messmate is a living tide that tracks your cash burn and
-            aligns your classes, tasks, and deadlines in one breath.
-          </p>
+        <HeroShader />
+
+        {/* Hero badge */}
+        <div className="relative z-10 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[rgba(255,176,32,0.12)] border border-[rgba(255,176,32,0.3)] text-xs font-semibold text-[var(--color-primary)] mb-6 shadow-glow">
+          <Sparkles size={14} />
+          <span>Hostel Expense Micro-Tracker</span>
         </div>
 
-        {/* Floating Phone Model Preview */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end mt-12">
-          <div className="lg:col-span-5 flex flex-col gap-4">
-            <div className="p-4 rounded-2xl bg-white/[0.03] backdrop-blur-md border border-white/10">
-              <div className="text-xs font-mono text-white/50">SAFE TO SPEND TODAY</div>
-              <div className="text-3xl font-extrabold text-white mt-1 tabular-nums">₹222.00</div>
-              <div className="text-xs text-[#3DDC97] mt-0.5">● On Track · 18 days left</div>
-            </div>
-            <button
-              onClick={handleLaunchApp}
-              className="inline-flex items-center justify-center gap-3 px-8 py-4 rounded-full bg-[#FF8E72] text-[#0A0D14] font-bold text-sm tracking-wide uppercase hover:bg-[#ffa088] active:scale-[0.98] transition-all shadow-[0_0_32px_rgba(255,142,114,0.4)]"
-            >
-              Open Messmate
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+        {/* Big confident headline */}
+        <h1 className="relative z-10 max-w-4xl text-4xl sm:text-6xl md:text-7xl font-extrabold font-display tracking-tight leading-[1.08] text-[var(--color-text)] mb-6">
+          Your hostel money, <br className="hidden sm:inline" />
+          <span className="text-transparent bg-clip-text bg-gradient-to-r from-[var(--color-primary)] via-[#FFE194] to-[var(--color-primary)]">
+            finally visible.
+          </span>
+        </h1>
 
-          <div
-            ref={phoneRef}
-            className="lg:col-span-7 flex justify-center lg:justify-end"
-            style={{ perspective: 1200 }}
+        {/* Sub-line */}
+        <p className="relative z-10 max-w-xl text-base sm:text-lg text-[var(--color-muted)] leading-relaxed mb-8">
+          Log every night canteen Maggi, auto fare, and chai in under 3 seconds. Always know your safe daily spend and exact month-end burn pace.
+        </p>
+
+        {/* Two CTAs */}
+        <div className="relative z-10 flex flex-col sm:flex-row items-center gap-4 mb-16">
+          <Link
+            to="/app"
+            className="w-full sm:w-auto px-8 py-4 rounded-full bg-[var(--color-primary)] text-black font-extrabold text-sm flex items-center justify-center gap-2 shadow-xl shadow-[rgba(255,176,32,0.3)] hover:scale-105 active:scale-95 transition-all"
           >
-            <div className="w-[320px] sm:w-[380px] rounded-[44px] p-3 bg-gradient-to-b from-white/20 to-white/5 border border-white/20 shadow-2xl backdrop-blur-xl">
-              <div className="rounded-[36px] bg-[#0D111A] overflow-hidden border border-white/10 p-5 flex flex-col gap-4">
-                <div className="flex items-center justify-between text-xs text-white/40 font-mono">
-                  <span>MESSMATE OS</span>
-                  <span>9:41 AM</span>
-                </div>
-                <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/5">
-                  <div className="text-[10px] font-mono uppercase text-[#569AFF]">NOW HAPPENING</div>
-                  <div className="text-base font-bold text-white mt-1">CS301 Data Structures</div>
-                  <div className="text-xs text-white/50">Hall 304 · Prof. Sharma</div>
-                </div>
-                <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/5">
-                  <div className="text-[10px] font-mono uppercase text-[#3DDC97]">DAY BALANCE</div>
-                  <div className="text-2xl font-black text-white tabular-nums">78 / 100</div>
-                  <div className="w-full h-1.5 rounded-full bg-white/10 mt-2 overflow-hidden">
-                    <div className="w-3/4 h-full bg-[#3DDC97]" />
-                  </div>
-                </div>
+            <span>Open MessMate</span>
+            <ArrowRight size={16} />
+          </Link>
+
+          <Link
+            to="/app"
+            className="w-full sm:w-auto px-6 py-4 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] text-sm font-semibold text-[var(--color-text)] hover:border-[var(--color-primary)] hover:bg-[var(--color-raised)] active:scale-95 transition-all flex items-center justify-center gap-2"
+          >
+            <Download size={16} className="text-[var(--color-primary)]" />
+            <span>Install Web App (PWA)</span>
+          </Link>
+        </div>
+
+        {/* Floating Phone Mockup */}
+        <div
+          ref={phoneMockupRef}
+          className="relative z-10 w-full max-w-xs sm:max-w-sm rounded-[36px] p-3 bg-gradient-to-b from-[rgba(255,255,255,0.15)] to-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.12)] shadow-2xl backdrop-blur-2xl"
+        >
+          <div className="w-full rounded-[28px] bg-[var(--color-bg)] p-4 flex flex-col gap-3.5 border border-[var(--color-border-sm)]">
+            {/* Mockup Top Bar */}
+            <div className="flex justify-between items-center text-[10px] text-[var(--color-muted)] font-mono">
+              <span>9:41</span>
+              <span className="text-[var(--color-safe)]">● Offline Ready</span>
+            </div>
+
+            {/* Mockup Burn-Rate Gauge Preview */}
+            <div className="p-4 rounded-2xl bg-[var(--color-surface)] border border-[rgba(255,176,32,0.25)] flex items-center justify-between text-left">
+              <div>
+                <span className="text-[10px] uppercase text-[var(--color-muted)] block font-semibold">Remaining</span>
+                <span className="text-2xl font-mono font-black text-[var(--color-text)]">₹2,840</span>
+                <span className="text-[10px] text-[var(--color-safe)] block font-medium mt-0.5">Safe: ₹142 /day</span>
+              </div>
+              <div className="w-16 h-16 rounded-full border-4 border-[var(--color-safe)] border-t-[var(--color-raised)] flex items-center justify-center font-mono text-sm font-bold text-[var(--color-safe)]">
+                71%
               </div>
             </div>
-          </div>
-        </div>
 
-        <div className="mt-12 text-center text-xs font-mono text-white/40 tracking-widest uppercase animate-bounce">
-          ↓ Scroll to spend the day
+            {/* Mockup 1-Tap Chips */}
+            <div className="flex gap-1.5 overflow-hidden">
+              <span className="px-2.5 py-1 rounded-xl bg-[var(--color-raised)] text-[10px] text-[var(--color-text)] font-semibold border border-[var(--color-border)]">
+                Night Canteen ₹60
+              </span>
+              <span className="px-2.5 py-1 rounded-xl bg-[var(--color-raised)] text-[10px] text-[var(--color-text)] font-semibold border border-[var(--color-border)]">
+                Auto ₹40
+              </span>
+              <span className="px-2.5 py-1 rounded-xl bg-[var(--color-raised)] text-[10px] text-[var(--color-text)] font-semibold border border-[var(--color-border)]">
+                Chai ₹15
+              </span>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* 2. DAWN CHAPTER (Pinned Dayline) */}
-      <section
-        id="dawn-chapter"
-        className="relative z-10 min-h-screen flex items-center justify-center px-6 sm:px-12"
-      >
-        <div className="max-w-5xl w-full grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
-          <div>
-            <p className="text-xs font-mono uppercase text-[#569AFF] tracking-widest">
-              08:00 AM — Dawn
-            </p>
-            <h2
-              className="font-extrabold tracking-[-0.05em] leading-[0.95] text-white mt-3"
-              style={{ fontSize: 'clamp(40px, 8vw, 84px)' }}
-            >
-              Your whole day, one line.
-            </h2>
-            <p className="mt-6 text-white/60 font-light text-base leading-relaxed">
-              No fragmented calendars. Your lectures, submission cutoffs, and mess meals align on a
-              single glowing timeline that tracks real-time progress.
-            </p>
+
+
+      {/* Marquee Strip */}
+      <Marquee />
+
+      {/* ============================================================
+          SECTION 2: THE PROBLEM (Scrubbed vanishing money)
+          ============================================================ */}
+      <section id="problem" className="relative py-28 px-6 max-w-5xl mx-auto flex flex-col items-center text-center">
+        <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-danger)] mb-2">
+          The Hostel Cash Void
+        </span>
+        <h2 className="text-3xl sm:text-5xl font-extrabold font-display text-[var(--color-text)] mb-6">
+          "Where did ₹3,400 vanish?"
+        </h2>
+        <p className="max-w-lg text-sm sm:text-base text-[var(--color-muted)] mb-12">
+          Twenty rupees for tea. Forty for auto to the gate. Eighty for night canteen Maggi. None of them feel like real money—until your bank balance hits zero on the 18th.
+        </p>
+
+        {/* Scrubbed flying receipts */}
+        <div className="w-full max-w-md grid grid-cols-2 gap-3 mb-10">
+          <div className="problem-item p-4 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] flex items-center gap-3 text-left">
+            <Coffee className="text-[var(--color-watch)] shrink-0" size={20} />
+            <div>
+              <span className="text-xs font-bold text-[var(--color-text)] block">Chai + Biscuits</span>
+              <span className="text-[11px] font-mono text-[var(--color-muted)]">₹20 vanish</span>
+            </div>
           </div>
 
-          <div className="relative p-6 rounded-3xl bg-white/[0.02] border border-white/10 backdrop-blur-xl">
-            {/* Glowing NOW Line */}
-            <div
-              id="dawn-now-line"
-              className="absolute left-0 right-0 h-0.5 bg-[#FFA834] shadow-[0_0_16px_#FFA834] z-20 flex items-center justify-end pr-4"
-              style={{ top: '25%' }}
-            >
-              <span className="px-2 py-0.5 rounded text-[9px] font-mono font-bold bg-[#FFA834] text-black">
-                NOW
+          <div className="problem-item p-4 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] flex items-center gap-3 text-left">
+            <Car className="text-[var(--color-info)] shrink-0" size={20} />
+            <div>
+              <span className="text-xs font-bold text-[var(--color-text)] block">Main Gate Auto</span>
+              <span className="text-[11px] font-mono text-[var(--color-muted)]">₹40 vanish</span>
+            </div>
+          </div>
+
+          <div className="problem-item p-4 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] flex items-center gap-3 text-left">
+            <Utensils className="text-[var(--color-primary)] shrink-0" size={20} />
+            <div>
+              <span className="text-xs font-bold text-[var(--color-text)] block">Night Canteen Maggi</span>
+              <span className="text-[11px] font-mono text-[var(--color-muted)]">₹60 vanish</span>
+            </div>
+          </div>
+
+          <div className="problem-item p-4 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] flex items-center gap-3 text-left">
+            <Printer className="text-[#B388FF] shrink-0" size={20} />
+            <div>
+              <span className="text-xs font-bold text-[var(--color-text)] block">Lab Manual Xerox</span>
+              <span className="text-[11px] font-mono text-[var(--color-muted)]">₹35 vanish</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-[rgba(255,93,93,0.1)] border border-[rgba(255,93,93,0.3)] text-xs font-semibold text-[var(--color-danger)]">
+          MessMate gives you 1-tap micro-logging so no payment slips into the void.
+        </div>
+      </section>
+
+      {/* ============================================================
+          SECTION 3: LOG IN 3 SECONDS
+          ============================================================ */}
+      <section id="speed" className="relative py-28 px-6 bg-[var(--color-surface)]/40 border-y border-[var(--color-border)]">
+        <div className="max-w-5xl mx-auto flex flex-col md:flex-row items-center gap-12">
+          <div className="flex-1 flex flex-col gap-4 text-left">
+            <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-primary)]">
+              Speed Without Friction
+            </span>
+            <h2 className="text-3xl sm:text-5xl font-extrabold font-display text-[var(--color-text)] leading-tight">
+              Log any payment <br />
+              in <span className="text-[var(--color-primary)]">2.4 seconds</span> flat.
+            </h2>
+            <p className="text-sm text-[var(--color-muted)] leading-relaxed">
+              No categories dropdown. No complex form fields. No account login.
+              Tap +, type amount on the custom numpad, tap category, done. Plus a 5-second Undo toast if you mistyped.
+            </p>
+
+            <div className="flex flex-col gap-3 mt-4">
+              <div className="flex items-center gap-3 text-xs text-[var(--color-text)]">
+                <span className="w-6 h-6 rounded-full bg-[rgba(255,176,32,0.2)] text-[var(--color-primary)] font-bold flex items-center justify-center shrink-0">1</span>
+                <span>Custom on-screen numpad — never waits for mobile OS keyboard</span>
+              </div>
+              <div className="flex items-center gap-3 text-xs text-[var(--color-text)]">
+                <span className="w-6 h-6 rounded-full bg-[rgba(255,176,32,0.2)] text-[var(--color-primary)] font-bold flex items-center justify-center shrink-0">2</span>
+                <span>Quick-chips: 1 tap logs your usual ₹60 canteen order instantly</span>
+              </div>
+              <div className="flex items-center gap-3 text-xs text-[var(--color-text)]">
+                <span className="w-6 h-6 rounded-full bg-[rgba(255,176,32,0.2)] text-[var(--color-primary)] font-bold flex items-center justify-center shrink-0">3</span>
+                <span>Tactile haptic click confirms every tap</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Interactive Scrubbed Phone Simulation */}
+          <div className="w-full max-w-xs p-5 rounded-3xl bg-[var(--color-bg)] border border-[var(--color-border)] shadow-2xl flex flex-col gap-3">
+            <div className="flex justify-between items-center text-xs font-mono text-[var(--color-muted)]">
+              <span>Speed Benchmark</span>
+              <span className="px-2 py-0.5 rounded-full bg-[rgba(255,176,32,0.2)] text-[var(--color-primary)] font-bold">
+                <span className="log-timer">2.4</span>s
               </span>
             </div>
 
-            <div className="space-y-6 relative z-10">
-              <div className="flex items-start gap-4">
-                <span className="font-mono text-xs text-white/40 pt-1">08:00</span>
-                <div className="flex-1 pb-4 border-b border-white/5">
-                  <div className="text-sm font-semibold text-white">Breakfast Mess</div>
-                  <div className="text-xs text-white/40">Idli Sambar · Filter Coffee</div>
-                </div>
+            <div className="log-step-1 p-3 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] text-left">
+              <span className="text-[10px] text-[var(--color-muted)] block">1. Type Amount</span>
+              <span className="text-2xl font-mono font-bold text-[var(--color-text)]">₹60</span>
+            </div>
+
+            <div className="log-step-2 p-3 rounded-2xl bg-[var(--color-surface)] border border-[rgba(255,176,32,0.4)] text-left">
+              <span className="text-[10px] text-[var(--color-primary)] block">2. Tap Category</span>
+              <span className="text-sm font-bold text-[var(--color-text)]">Night Canteen</span>
+            </div>
+
+            <div className="log-step-3 p-3 rounded-2xl bg-[var(--color-raised)] border border-[var(--color-safe)] text-left flex justify-between items-center">
+              <div>
+                <span className="text-[10px] text-[var(--color-safe)] block">✓ Logged</span>
+                <span className="text-xs font-bold text-[var(--color-text)]">Saved & Synced</span>
               </div>
-              <div className="flex items-start gap-4">
-                <span className="font-mono text-xs text-[#569AFF] pt-1">10:00</span>
-                <div className="flex-1 pb-4 border-b border-white/5">
-                  <div className="text-sm font-semibold text-white">CS302 OS Lab</div>
-                  <div className="text-xs text-white/40">Lab 2 · Attendance 82%</div>
-                </div>
-              </div>
-              <div className="flex items-start gap-4">
-                <span className="font-mono text-xs text-[#FF5D5D] pt-1">02:00</span>
-                <div className="flex-1 pb-4 border-b border-white/5">
-                  <div className="text-sm font-semibold text-white">DBMS Record Submission</div>
-                  <div className="text-xs text-[#FF5D5D]">Due in 4 hours</div>
-                </div>
-              </div>
-              <div className="flex items-start gap-4">
-                <span className="font-mono text-xs text-white/40 pt-1">08:30</span>
-                <div className="flex-1">
-                  <div className="text-sm font-semibold text-white">Dinner Mess</div>
-                  <div className="text-xs text-white/40">Paneer Butter Masala · Roti</div>
-                </div>
-              </div>
+              <span className="text-[10px] text-[var(--color-primary)] font-semibold flex items-center gap-1">
+                <RotateCcw size={10} /> Undo
+              </span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3. NOON CHAPTER (Pinned 3-Tap Quick Log) */}
-      <section
-        id="noon-chapter"
-        className="relative z-10 min-h-screen flex items-center justify-center px-6 sm:px-12"
-      >
-        <div className="max-w-5xl w-full grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
-          <div className="order-2 md:order-1 flex justify-center">
-            <div className="w-full max-w-sm p-6 rounded-3xl bg-[#111622] border border-white/10 shadow-2xl relative overflow-hidden">
-              <div className="flex items-center justify-between text-xs font-mono text-white/50 mb-6">
-                <span>1-TAP QUICK LOG</span>
-                <span className="text-[#FFB319]">
-                  {activeChip === 'done' ? '✓ LOGGED' : 'WAITING TAP'}
-                </span>
-              </div>
 
-              {/* Quick Chip */}
-              <div
-                className={`p-4 rounded-2xl border transition-all duration-300 cursor-pointer ${
-                  activeChip !== 'idle'
-                    ? 'border-[#FFB319] bg-[#FFB319]/10 scale-95'
-                    : 'border-white/10 bg-white/[0.04]'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-sm font-bold text-white">Night Canteen Maggi</div>
-                    <div className="text-xs text-white/50">Late night hunger</div>
-                  </div>
-                  <div className="text-xl font-mono font-bold text-[#FFB319]">₹60</div>
-                </div>
-              </div>
 
-              {/* Coin drop animation */}
-              <div className="h-28 flex flex-col items-center justify-center relative">
-                {activeChip === 'drop' && (
-                  <div className="w-8 h-8 rounded-full bg-[#FFB319] text-black font-black text-xs flex items-center justify-center animate-bounce shadow-[0_0_16px_#FFB319]">
-                    ₹
-                  </div>
-                )}
-                {activeChip === 'done' && (
-                  <div className="text-xs font-mono text-[#3DDC97] animate-pulse">
-                    Recorded in 2.3 seconds · Undo available
-                  </div>
-                )}
-              </div>
-
-              <div className="p-4 rounded-xl bg-black/40 border border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className="text-white/60">Balance Remaining</span>
-                <span className="text-white font-bold tabular-nums">
-                  {activeChip === 'done' ? '₹3,940' : '₹4,000'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="order-1 md:order-2">
-            <p className="text-xs font-mono uppercase text-[#FFB319] tracking-widest">
-              01:00 PM — High Noon
-            </p>
-            <h2
-              className="font-extrabold tracking-[-0.05em] leading-[0.95] text-white mt-3"
-              style={{ fontSize: 'clamp(40px, 8vw, 84px)' }}
-            >
-              3 seconds.
-              <br />
-              3 taps.
-            </h2>
-            <p className="mt-6 text-white/60 font-light text-base leading-relaxed">
-              Never open a banking app just to remember a ₹20 chai. Tap your preset chips or use the
-              haptic numpad. Zero lag, zero network required.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. DUSK CHAPTER (Tide Draining & Horizontal Plan Strip) */}
-      <section id="dusk-chapter" className="relative z-10 min-h-screen flex flex-col justify-center">
-        <div className="px-6 sm:px-12 max-w-7xl mx-auto w-full mb-10">
-          <p className="text-xs font-mono uppercase text-[#1AD1B5] tracking-widest">
-            06:30 PM — Dusk
-          </p>
-          <h2
-            className="font-extrabold tracking-[-0.05em] leading-[0.95] text-white mt-3"
-            style={{ fontSize: 'clamp(36px, 7vw, 76px)' }}
-          >
-            At this pace you’ll run dry on the 24th.
+      {/* ============================================================
+          SECTION 4: BURN-RATE GAUGE
+          ============================================================ */}
+      <section id="gauge-scene" className="relative py-28 px-6 bg-[var(--color-surface)]/30 border-y border-[var(--color-border)] text-center">
+        <div className="max-w-4xl mx-auto flex flex-col items-center">
+          <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-primary)] mb-2">
+            Hostel Fintech Clarity
+          </span>
+          <h2 className="text-3xl sm:text-5xl font-extrabold font-display text-[var(--color-text)] mb-6">
+            Never run dry before month-end.
           </h2>
-          <p className="mt-4 text-white/60 font-light text-base max-w-xl">
-            Our tide algorithm projects your cash burn against the days left in the month, warning
-            you before disaster strikes.
+          <p className="max-w-lg text-sm sm:text-base text-[var(--color-muted)] mb-10">
+            Our burn-rate gauge calculates your exact safe-to-spend limit per day and predicts your exact run-out date before disaster strikes.
           </p>
-        </div>
 
-        {/* Horizontal Scroll Strip */}
-        <div className="w-full overflow-hidden">
-          <div id="dusk-strip" className="flex gap-6 pl-6 sm:pl-12 w-max">
-            {/* Card 1: Timetable */}
-            <div className="w-[340px] p-6 rounded-3xl bg-white/[0.03] border border-white/10 backdrop-blur-xl">
-              <div className="text-xs font-mono text-[#569AFF] uppercase">Bunk Safe Check</div>
-              <div className="text-xl font-bold text-white mt-2">CS301 Attendance: 84%</div>
-              <p className="text-xs text-white/50 mt-1">
-                You can safely skip 2 more classes before falling below 75%.
-              </p>
-              <div className="mt-4 w-12 h-12 rounded-full border-4 border-[#569AFF] border-t-transparent flex items-center justify-center font-bold text-xs text-white">
-                84%
+          <div className="w-full max-w-sm p-6 rounded-3xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-xl flex flex-col items-center">
+            <div className="relative w-48 h-32 flex items-center justify-center">
+              <svg viewBox="0 0 200 140" className="w-full h-full overflow-visible">
+                <path
+                  d="M 30 110 A 70 70 0 1 1 170 110"
+                  fill="none"
+                  stroke="var(--color-raised)"
+                  strokeWidth="14"
+                  strokeLinecap="round"
+                />
+                <path
+                  className="gauge-scrub-arc"
+                  d="M 30 110 A 70 70 0 1 1 170 110"
+                  fill="none"
+                  stroke="#3DDC97"
+                  strokeWidth="14"
+                  strokeLinecap="round"
+                  strokeDasharray="350"
+                  strokeDashoffset="120"
+                />
+              </svg>
+              <div className="absolute top-12 flex flex-col items-center">
+                <span className="text-[10px] uppercase text-[var(--color-muted)] font-semibold">Remaining</span>
+                <span className="text-2xl font-mono font-extrabold text-[var(--color-text)]">₹2,840</span>
+                <span className="text-[11px] font-semibold text-[var(--color-safe)]">On Track</span>
               </div>
             </div>
 
-            {/* Card 2: Habit Rings */}
-            <div className="w-[340px] p-6 rounded-3xl bg-white/[0.03] border border-white/10 backdrop-blur-xl">
-              <div className="text-xs font-mono text-[#1AD1B5] uppercase">Habit Streaks</div>
-              <div className="text-xl font-bold text-white mt-2">Gym & 2L Water</div>
-              <p className="text-xs text-white/50 mt-1">
-                12-day flame streak active. Don't break the chain.
-              </p>
-              <div className="mt-4 flex items-center gap-2">
-                <Flame className="w-6 h-6 text-[#FF5238] fill-[#FF5238]" />
-                <span className="text-2xl font-black text-white font-mono">12 Days</span>
+            <div className="grid grid-cols-2 gap-2 w-full pt-4 border-t border-[var(--color-border-sm)] text-left">
+              <div className="p-2.5 rounded-xl bg-[var(--color-raised)]">
+                <span className="text-[10px] text-[var(--color-muted)] block">Safe Daily</span>
+                <span className="font-mono font-bold text-sm text-[var(--color-text)]">₹142 /day</span>
               </div>
-            </div>
-
-            {/* Card 3: Deadlines */}
-            <div className="w-[340px] p-6 rounded-3xl bg-white/[0.03] border border-white/10 backdrop-blur-xl">
-              <div className="text-xs font-mono text-[#FF5D5D] uppercase">Deadline Radar</div>
-              <div className="text-xl font-bold text-white mt-2">Operating Systems Mini-Project</div>
-              <p className="text-xs text-white/50 mt-1">
-                Due tomorrow at 11:59 PM. Critical zone.
-              </p>
-              <div className="mt-4 text-xs font-mono text-[#FF5D5D] font-bold">
-                ⚠️ 18h remaining
+              <div className="p-2.5 rounded-xl bg-[var(--color-raised)]">
+                <span className="text-[10px] text-[var(--color-muted)] block">Cycle Days Left</span>
+                <span className="font-mono font-bold text-sm text-[var(--color-text)]">20 days</span>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 5. EXAM EMBER CHAPTER */}
-      <section
-        id="ember-chapter"
-        className="relative z-10 min-h-screen flex items-center justify-center px-6 sm:px-12"
-      >
-        <div className="max-w-4xl text-center">
-          <p className="text-xs font-mono uppercase text-[#FF5238] tracking-widest flex items-center justify-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#FF5238] animate-ping" />
-            Mid-Semester Exam Alert
-          </p>
-          <h2
-            className="font-extrabold tracking-[-0.05em] leading-[0.9] text-white mt-4"
-            style={{ fontSize: 'clamp(44px, 10vw, 120px)' }}
-          >
-            12 : 06 : 41
-          </h2>
-          <p className="text-xs font-mono text-white/50 tracking-widest mt-2 uppercase">
-            DAYS : HOURS : MINUTES UNTIL DATA STRUCTURES
-          </p>
-          <div className="mt-8 flex items-center justify-center gap-4">
-            <div className="px-5 py-2.5 rounded-full bg-[#FF5238]/20 border border-[#FF5238]/40 text-[#FF5238] text-xs font-bold uppercase font-mono">
-              Exam Hall 102 · Seat B-24
-            </div>
-          </div>
-        </div>
-      </section>
 
-      {/* 6. NIGHT CHAPTER (Constellations) */}
-      <section
-        id="night-chapter"
-        className="relative z-10 min-h-screen flex flex-col justify-center px-6 sm:px-12 max-w-6xl mx-auto"
-      >
+
+      {/* ============================================================
+          SECTION 5: INSIGHTS PEEK (Horizontal Card Strip)
+          ============================================================ */}
+      <section className="relative py-28 px-6 max-w-6xl mx-auto">
         <div className="text-center mb-12">
-          <p className="text-xs font-mono uppercase text-[#9D65FF] tracking-widest">
-            11:00 PM — Constellations
-          </p>
-          <h2
-            className="font-extrabold tracking-[-0.05em] leading-[0.9] text-white mt-3"
-            style={{ fontSize: 'clamp(36px, 8vw, 84px)' }}
-          >
-            See where your month went.
+          <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-info)] mb-2 block">
+            Deep Campus Analytics
+          </span>
+          <h2 className="text-3xl sm:text-5xl font-extrabold font-display text-[var(--color-text)]">
+            Know your personal spending hotspots.
           </h2>
-          <p className="mt-4 text-white/60 font-light text-base max-w-lg mx-auto">
-            Friday night canteens, auto fares to the railway station, and printer receipts form your
-            personal campus spending galaxy.
-          </p>
         </div>
 
-        {/* SVG Constellation Graphic */}
-        <div className="relative w-full h-80 rounded-3xl bg-black/40 border border-white/10 backdrop-blur-md overflow-hidden flex items-center justify-center">
-          <svg className="absolute inset-0 w-full h-full">
-            <line
-              x1="20%"
-              y1="40%"
-              x2="50%"
-              y2="50%"
-              stroke="rgba(157, 101, 255, 0.4)"
-              strokeWidth="2"
-              strokeDasharray="400"
-              className="constellation-line"
-            />
-            <line
-              x1="50%"
-              y1="50%"
-              x2="80%"
-              y2="30%"
-              stroke="rgba(157, 101, 255, 0.4)"
-              strokeWidth="2"
-              strokeDasharray="400"
-              className="constellation-line"
-            />
-            <line
-              x1="50%"
-              y1="50%"
-              x2="65%"
-              y2="75%"
-              stroke="rgba(157, 101, 255, 0.4)"
-              strokeWidth="2"
-              strokeDasharray="400"
-              className="constellation-line"
-            />
-          </svg>
-
-          {/* Nodes */}
-          <div className="absolute left-[20%] top-[40%] -translate-x-1/2 -translate-y-1/2 p-3 rounded-2xl bg-white/[0.05] border border-white/20 text-center">
-            <div className="text-xs font-bold text-white">Auto Fares</div>
-            <div className="text-[10px] font-mono text-white/40">₹640</div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="p-6 rounded-3xl bg-[var(--color-surface)] border border-[var(--color-border)] flex flex-col gap-3">
+            <span className="text-xs font-bold uppercase text-[var(--color-primary)]">Hotspot Heatmap</span>
+            <h3 className="text-lg font-bold text-[var(--color-text)]">Friday 11 PM = Canteen Peak</h3>
+            <p className="text-xs text-[var(--color-muted)]">
+              See a weekday × time-of-day heatmap showing exactly when your pocket money evaporates.
+            </p>
           </div>
 
-          <div className="absolute left-[50%] top-[50%] -translate-x-1/2 -translate-y-1/2 p-4 rounded-3xl bg-[#9D65FF]/20 border border-[#9D65FF] text-center shadow-[0_0_24px_rgba(157,101,255,0.5)] animate-pulse">
-            <div className="text-sm font-extrabold text-white">Friday 11 PM Canteen</div>
-            <div className="text-xs font-mono text-[#9D65FF] font-bold">₹1,420 Peak</div>
+          <div className="p-6 rounded-3xl bg-[var(--color-surface)] border border-[var(--color-border)] flex flex-col gap-3">
+            <span className="text-xs font-bold uppercase text-[var(--color-danger)]">Biggest Leak Alert</span>
+            <h3 className="text-lg font-bold text-[var(--color-text)]">Auto Fares = 38% of spend</h3>
+            <p className="text-xs text-[var(--color-muted)]">
+              MessMate pinpoints your single biggest leak each week and gives you actionable tips.
+            </p>
           </div>
 
-          <div className="absolute left-[80%] top-[30%] -translate-x-1/2 -translate-y-1/2 p-3 rounded-2xl bg-white/[0.05] border border-white/20 text-center">
-            <div className="text-xs font-bold text-white">Tea & Snacks</div>
-            <div className="text-[10px] font-mono text-white/40">₹480</div>
+          <div className="p-6 rounded-3xl bg-[var(--color-surface)] border border-[var(--color-border)] flex flex-col gap-3">
+            <span className="text-xs font-bold uppercase text-[var(--color-safe)]">Budget Streak</span>
+            <h3 className="text-lg font-bold text-[var(--color-text)]">8 Consecutive Safe Days</h3>
+            <p className="text-xs text-[var(--color-muted)]">
+              Gamified streak tracker rewards you for staying under your safe daily allowance.
+            </p>
           </div>
         </div>
       </section>
 
-      {/* 7. CTA CHAPTER (Water Flood & Launch App) */}
-      <section className="relative z-10 min-h-screen flex flex-col items-center justify-center px-6 text-center">
-        <h2
-          className="font-extrabold tracking-[-0.05em] leading-[0.88] text-white uppercase"
-          style={{ fontSize: 'clamp(52px, 14vw, 160px)' }}
-        >
-          Master your
-          <br />
-          hostel life.
+
+
+      {/* ============================================================
+          SECTION 5.5: ONE APP FOR YOUR WHOLE HOSTEL DAY (HOSTEL OS)
+          ============================================================ */}
+      <section className="relative py-28 px-6 bg-gradient-to-b from-transparent via-[var(--color-surface)]/40 to-transparent border-t border-[var(--color-border)]">
+        <div className="max-w-5xl mx-auto flex flex-col items-center text-center">
+          <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-primary)] mb-2 flex items-center gap-1.5">
+            <Sparkles size={14} /> The Complete Hostel Life OS
+          </span>
+          <h2 className="text-3xl sm:text-5xl font-extrabold font-display text-[var(--color-text)] mb-4">
+            One app for your whole hostel day.
+          </h2>
+          <p className="max-w-xl text-sm sm:text-base text-[var(--color-muted)] mb-12">
+            Beyond tracking chai and auto fares: manage classes, safe bunk margins, assignment deadlines, exam countdowns, and daily habits in one unified offline hub.
+          </p>
+
+          {/* Interactive Day Timeline Simulation */}
+          <div className="w-full max-w-2xl text-left bg-[var(--color-surface)]/80 border border-[var(--color-border)] rounded-3xl p-6 sm:p-8 backdrop-blur-xl shadow-2xl">
+            <div className="flex items-center justify-between pb-4 border-b border-[var(--color-border-sm)] mb-6">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--color-muted)]">Unified Daily Radar</span>
+                <h3 className="text-base font-bold text-[var(--color-text)]">Monday on Campus</h3>
+              </div>
+              <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-[rgba(255,176,32,0.15)] text-[var(--color-primary)] border border-[rgba(255,176,32,0.3)]">
+                Balance Score: 88/100
+              </span>
+            </div>
+
+            <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-[var(--color-border)]">
+              {/* Event 1 */}
+              <div className="relative flex items-start gap-4">
+                <span className="absolute -left-6 top-1 w-3 h-3 rounded-full bg-[var(--color-secondary)] border-2 border-[var(--color-bg)]" />
+                <div className="flex-1 p-3.5 rounded-2xl bg-[var(--color-raised)] border border-[var(--color-border-sm)] flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-mono text-[var(--color-secondary)] uppercase font-bold">09:00 AM • Lecture</span>
+                    <h4 className="text-xs font-bold text-[var(--color-text)]">CS301: Database Management Systems</h4>
+                    <span className="text-[10px] text-[var(--color-muted)]">Room LH-101 • Attendance: 82% (Safe to skip 2)</span>
+                  </div>
+                  <span className="text-[10px] font-mono font-bold text-success bg-success/15 px-2 py-0.5 rounded">Present</span>
+                </div>
+              </div>
+
+              {/* Event 2 */}
+              <div className="relative flex items-start gap-4">
+                <span className="absolute -left-6 top-1 w-3 h-3 rounded-full bg-danger border-2 border-[var(--color-bg)]" />
+                <div className="flex-1 p-3.5 rounded-2xl bg-[var(--color-raised)] border border-danger/25 flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-mono text-danger uppercase font-bold">03:00 PM • Submission Deadline</span>
+                    <h4 className="text-xs font-bold text-[var(--color-text)]">B+ Tree Indexing Implementation Lab</h4>
+                    <span className="text-[10px] text-[var(--color-muted)]">Moodle Portal • Weight: 10% of grade</span>
+                  </div>
+                  <span className="text-[10px] font-mono font-bold text-danger bg-danger/15 px-2 py-0.5 rounded">Critical</span>
+                </div>
+              </div>
+
+              {/* Event 3 */}
+              <div className="relative flex items-start gap-4">
+                <span className="absolute -left-6 top-1 w-3 h-3 rounded-full bg-success border-2 border-[var(--color-bg)]" />
+                <div className="flex-1 p-3.5 rounded-2xl bg-[var(--color-raised)] border border-[var(--color-border-sm)] flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-mono text-success uppercase font-bold">06:30 PM • Habit</span>
+                    <h4 className="text-xs font-bold text-[var(--color-text)]">Campus Run & Gym</h4>
+                    <span className="text-[10px] text-[var(--color-muted)]">Streak: 12 consecutive days</span>
+                  </div>
+                  <span className="text-[10px] font-mono font-bold text-success bg-success/15 px-2 py-0.5 rounded">✓ Done</span>
+                </div>
+              </div>
+
+              {/* Event 4 */}
+              <div className="relative flex items-start gap-4">
+                <span className="absolute -left-6 top-1 w-3 h-3 rounded-full bg-[var(--color-primary)] border-2 border-[var(--color-bg)]" />
+                <div className="flex-1 p-3.5 rounded-2xl bg-[var(--color-raised)] border border-[var(--color-border-sm)] flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-mono text-[var(--color-primary)] uppercase font-bold">11:30 PM • Expense Logged</span>
+                    <h4 className="text-xs font-bold text-[var(--color-text)]">Night Canteen (Maggi & Chai)</h4>
+                    <span className="text-[10px] text-[var(--color-muted)]">₹60 spent • Daily Safe: ₹142 left</span>
+                  </div>
+                  <span className="text-[10px] font-mono font-bold text-[var(--color-primary)] bg-[var(--color-primary)]/15 px-2 py-0.5 rounded">Logged 2.4s</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ============================================================
+          SECTION 6: LOCAL-FIRST + PWA
+          ============================================================ */}
+      <section className="relative py-24 px-6 bg-[var(--color-surface)]/50 border-t border-[var(--color-border)]">
+        <div className="max-w-4xl mx-auto text-center flex flex-col items-center">
+          <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-safe)] mb-2">
+            100% Offline-First & Private
+          </span>
+          <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[var(--color-text)] mb-4">
+            Your data stays on your phone.
+          </h2>
+          <p className="max-w-md text-sm text-[var(--color-muted)] mb-10">
+            Works instantly even in basement canteens with zero cellular network. No required accounts or cloud tracking.
+          </p>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 w-full">
+            <div className="p-4 rounded-2xl bg-[var(--color-raised)] border border-[var(--color-border-sm)] flex flex-col items-center text-center gap-2">
+              <WifiOff className="text-[var(--color-primary)]" size={24} />
+              <span className="text-xs font-bold text-[var(--color-text)]">100% Offline</span>
+              <span className="text-[10px] text-[var(--color-muted)]">IndexedDB storage</span>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[var(--color-raised)] border border-[var(--color-border-sm)] flex flex-col items-center text-center gap-2">
+              <Zap className="text-[var(--color-safe)]" size={24} />
+              <span className="text-xs font-bold text-[var(--color-text)]">Instant Speed</span>
+              <span className="text-[10px] text-[var(--color-muted)]">Zero network lag</span>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[var(--color-raised)] border border-[var(--color-border-sm)] flex flex-col items-center text-center gap-2">
+              <Shield className="text-[var(--color-info)]" size={24} />
+              <span className="text-xs font-bold text-[var(--color-text)]">Private</span>
+              <span className="text-[10px] text-[var(--color-muted)]">No data collection</span>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[var(--color-raised)] border border-[var(--color-border-sm)] flex flex-col items-center text-center gap-2">
+              <Smartphone className="text-[#FFC857]" size={24} />
+              <span className="text-xs font-bold text-[var(--color-text)]">Installable PWA</span>
+              <span className="text-[10px] text-[var(--color-muted)]">One tap home screen</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+
+      {/* ============================================================
+          SECTION 7: FINAL CTA & FOOTER
+          ============================================================ */}
+      <section className="relative py-28 px-6 text-center flex flex-col items-center">
+        <h2 className="text-3xl sm:text-5xl font-extrabold font-display text-[var(--color-text)] mb-6">
+          Ready to master your hostel money?
         </h2>
-        <p className="mt-8 text-white/60 font-light text-base sm:text-xl max-w-lg">
-          Zero accounts required. 100% offline-first. Your data stays in your phone's IndexedDB.
+        <p className="max-w-md text-sm text-[var(--color-muted)] mb-8">
+          Free, open, local-first. Built for fast everyday expense tracking.
         </p>
 
-        <div className="mt-12 flex flex-col sm:flex-row items-center gap-4">
-          <button
-            onClick={handleLaunchApp}
-            className="px-10 py-5 rounded-full bg-white text-black font-extrabold text-sm uppercase tracking-widest hover:scale-105 active:scale-95 transition-transform shadow-[0_0_48px_rgba(255,255,255,0.4)]"
-          >
-            Open Messmate Now
-          </button>
-        </div>
+        <Link
+          to="/app"
+          className="px-10 py-5 rounded-full bg-[var(--color-primary)] text-black font-extrabold text-base shadow-2xl shadow-[rgba(255,176,32,0.4)] hover:scale-105 active:scale-95 transition-all flex items-center gap-2"
+        >
+          <span>Open MessMate Now</span>
+          <ArrowRight size={18} />
+        </Link>
+
+        <footer className="mt-20 pt-8 border-t border-[var(--color-border-sm)] w-full max-w-4xl flex flex-col sm:flex-row items-center justify-between text-xs text-[var(--color-muted)] gap-4">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-[var(--color-primary)]" />
+            <span className="font-bold text-[var(--color-text)]">MessMate</span>
+            <span>— Hostel Expense Micro-Tracker</span>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <Link to="/app" className="hover:text-[var(--color-primary)] transition-colors">
+              App
+            </Link>
+            <Link to="/app/expenses" className="hover:text-[var(--color-primary)] transition-colors">
+              Expenses
+            </Link>
+            <Link to="/app/insights" className="hover:text-[var(--color-primary)] transition-colors">
+              Insights
+            </Link>
+            <Link to="/app/settings" className="hover:text-[var(--color-primary)] transition-colors">
+              Settings
+            </Link>
+          </div>
+        </footer>
       </section>
     </div>
   );
 };
-
-export default LandingPage;

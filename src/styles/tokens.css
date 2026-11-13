@@ -64,30 +64,10 @@
   --space-12:48px;
   --space-16:64px;
 
-  /* Typography: Inter only with tabular nums */
-  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-body:    'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono:    'Inter', monospace;
-
-  /* Motion tokens */
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-spring:   cubic-bezier(0.34, 1.56, 0.64, 1);
-  --duration-page: 600ms;
-  --duration-stagger: 60ms;
-
-  /* Chapter Color Worlds */
-  --world-dawn-bg: #0A0D14;
-  --world-dawn-accent: #FF8E72;
-  --world-day-bg: #0D111A;
-  --world-day-accent: #569AFF;
-  --world-noon-bg: #111622;
-  --world-noon-accent: #FFB319;
-  --world-dusk-bg: #070C18;
-  --world-dusk-accent: #1AD1B5;
-  --world-ember-bg: #0E0909;
-  --world-ember-accent: #FF5238;
-  --world-night-bg: #05070B;
-  --world-night-accent: #9D65FF;
+  /* Typography */
+  --font-display: 'Bricolage Grotesque', 'Inter', sans-serif;
+  --font-body:    'Manrope', 'Inter', sans-serif;
+  --font-mono:    'JetBrains Mono', 'Courier New', monospace;
 
   /* Fluid type scale */
   --text-xs:   clamp(0.625rem, 1.5vw, 0.75rem);
