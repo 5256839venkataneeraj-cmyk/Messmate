@@ -217,19 +217,19 @@ export const TodayDashboard: React.FC = () => {
           <NowNextCard />
 
           {/* Deadline Radar */}
-          <DeadlineRadarWidget onNavigate={() => navigate('/app/plan')} />
+          <DeadlineRadarWidget onNavigate={() => navigate('/app/plan?tab=deadlines', { state: { tab: 'deadlines' } })} />
         </div>
 
         {/* Side Column (5 cols on lg) */}
         <div className="lg:col-span-5 space-y-6">
           {/* Exam Chip Countdown */}
-          <ExamChipWidget onNavigate={() => navigate('/app/plan')} />
+          <ExamChipWidget onNavigate={() => navigate('/app/plan?tab=exams', { state: { tab: 'exams' } })} />
 
           {/* Tasks Today Widget */}
-          <TasksTodayWidget onNavigateToTasks={() => navigate('/app/plan')} />
+          <TasksTodayWidget onNavigateToTasks={() => navigate('/app/plan?tab=tasks', { state: { tab: 'tasks' } })} />
 
           {/* Habits Row Widget */}
-          <HabitsRowWidget onNavigate={() => navigate('/app/plan')} />
+          <HabitsRowWidget onNavigate={() => navigate('/app/plan?tab=habits', { state: { tab: 'habits' } })} />
         </div>
       </div>
 

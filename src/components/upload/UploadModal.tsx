@@ -357,13 +357,13 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       const startMin = parseTimeToMinutes(item.startTime || '09:00');
       return existing.some((s) => s.weekday === weekday && Math.abs(s.startMin - startMin) < 30);
     } else if (currentTab === 'deadlines') {
-      return existing.some((a) => a.title.toLowerCase().trim() === (item.title || '').toLowerCase().trim());
+      return existing.some((a) => (a.title || '').toLowerCase().trim() === (item.title || '').toLowerCase().trim());
     } else if (currentTab === 'exams') {
-      return existing.some((e) => e.title.toLowerCase().trim() === (item.title || '').toLowerCase().trim());
+      return existing.some((e) => (e.title || '').toLowerCase().trim() === (item.title || '').toLowerCase().trim());
     } else if (currentTab === 'tasks') {
-      return existing.some((t) => t.title.toLowerCase().trim() === (item.title || '').toLowerCase().trim());
+      return existing.some((t) => (t.title || '').toLowerCase().trim() === (item.title || '').toLowerCase().trim());
     } else if (currentTab === 'habits') {
-      return existing.some((h) => h.name.toLowerCase().trim() === (item.name || '').toLowerCase().trim());
+      return existing.some((h) => (h.name || '').toLowerCase().trim() === (item.name || '').toLowerCase().trim());
     } else if (currentTab === 'notes') {
       return existing.some((n) => (n.title || '').toLowerCase().trim() === (item.title || '').toLowerCase().trim());
     }
@@ -535,9 +535,16 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           let matchedCourse = courses.find((c) => c.code?.toUpperCase() === code);
           const courseId = matchedCourse ? matchedCourse.id : courses[0]?.id || 'c_general';
 
-          const dateTimestamp = item.date
-            ? new Date(`${item.date}T${item.time || '10:00'}:00`).getTime()
-            : Date.now() + 5 * 86400000;
+          let dateTimestamp = Date.now() + 5 * 86400000;
+          if (item.date) {
+            const parsed = new Date(`${item.date}T${item.time || '10:00'}:00`).getTime();
+            if (!isNaN(parsed)) {
+              dateTimestamp = parsed;
+            } else {
+              const fallbackParsed = new Date(item.date).getTime();
+              if (!isNaN(fallbackParsed)) dateTimestamp = fallbackParsed;
+            }
+          }
 
           const syllabusTopics = Array.isArray(item.syllabus)
             ? item.syllabus.map((s: string, idx: number) => ({

@@ -425,7 +425,7 @@ export async function handleExtractRequest(req: IncomingMessage, res: ServerResp
 
         for (const modelName of candidateModels) {
           try {
-            logDebug(`Stage 3: Attempting extraction with ${modelName}`);
+            logDebug('Stage 3: Attempting extraction', { model: modelName });
             const res = await callGemini(modelName, systemPrompt, 25000);
             if (res.ok) {
               geminiRes = res;

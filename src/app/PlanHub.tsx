@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useSearchParams, useLocation } from 'react-router-dom';
 import {
   CheckSquare,
   GraduationCap,
@@ -14,11 +15,41 @@ import { AssignmentsView } from '../features/assignments/routes/AssignmentsView'
 import { ExamsView } from '../features/assignments/routes/ExamsView';
 import { HabitsView } from '../features/habits/routes/HabitsView';
 import { NotesView } from '../features/notes/routes/NotesView';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
 type PlanTab = 'tasks' | 'timetable' | 'deadlines' | 'exams' | 'habits' | 'notes';
 
+const VALID_TABS: PlanTab[] = ['tasks', 'timetable', 'deadlines', 'exams', 'habits', 'notes'];
+
 export const PlanHub: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<PlanTab>('tasks');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+
+  const getInitialTab = (): PlanTab => {
+    const fromState = (location.state as any)?.tab;
+    if (fromState && VALID_TABS.includes(fromState)) return fromState;
+
+    const fromQuery = searchParams.get('tab') as PlanTab;
+    if (fromQuery && VALID_TABS.includes(fromQuery)) return fromQuery;
+
+    return 'tasks';
+  };
+
+  const [activeTab, setActiveTab] = useState<PlanTab>(getInitialTab);
+
+  // Sync tab with URL search parameter if changed externally
+  useEffect(() => {
+    const tabParam = searchParams.get('tab') as PlanTab;
+    if (tabParam && VALID_TABS.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam);
+    }
+  }, [searchParams]);
+
+  const handleTabChange = (id: string) => {
+    const valid = id as PlanTab;
+    setActiveTab(valid);
+    setSearchParams({ tab: valid }, { replace: true });
+  };
 
   const tabs = [
     { id: 'tasks', label: 'Tasks', icon: CheckSquare, color: 'text-info' },
@@ -37,21 +68,45 @@ export const PlanHub: React.FC = () => {
           <LiquidGlassTabs
             tabs={tabs}
             activeTab={activeTab}
-            onChange={(id) => setActiveTab(id as PlanTab)}
+            onChange={handleTabChange}
             ariaLabel="Plan & Study navigation"
             accent="var(--color-primary, #FFB020)"
           />
         </div>
       </div>
 
-      {/* Render active module view */}
+      {/* Render active module view protected by ErrorBoundary */}
       <div id={`tabpanel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
-        {activeTab === 'tasks' && <TasksView />}
-        {activeTab === 'timetable' && <TimetableEditor />}
-        {activeTab === 'deadlines' && <AssignmentsView />}
-        {activeTab === 'exams' && <ExamsView />}
-        {activeTab === 'habits' && <HabitsView />}
-        {activeTab === 'notes' && <NotesView />}
+        {activeTab === 'tasks' && (
+          <ErrorBoundary fallbackTitle="Unable to load Tasks view">
+            <TasksView />
+          </ErrorBoundary>
+        )}
+        {activeTab === 'timetable' && (
+          <ErrorBoundary fallbackTitle="Unable to load Timetable view">
+            <TimetableEditor />
+          </ErrorBoundary>
+        )}
+        {activeTab === 'deadlines' && (
+          <ErrorBoundary fallbackTitle="Unable to load Deadlines view">
+            <AssignmentsView />
+          </ErrorBoundary>
+        )}
+        {activeTab === 'exams' && (
+          <ErrorBoundary fallbackTitle="Unable to load Exams view">
+            <ExamsView />
+          </ErrorBoundary>
+        )}
+        {activeTab === 'habits' && (
+          <ErrorBoundary fallbackTitle="Unable to load Habits view">
+            <HabitsView />
+          </ErrorBoundary>
+        )}
+        {activeTab === 'notes' && (
+          <ErrorBoundary fallbackTitle="Unable to load Notes view">
+            <NotesView />
+          </ErrorBoundary>
+        )}
       </div>
     </div>
   );
