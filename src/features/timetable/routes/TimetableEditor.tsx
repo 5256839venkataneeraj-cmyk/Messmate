@@ -9,11 +9,13 @@ import {
   GraduationCap,
   Sparkles,
   BookOpen,
+  UploadCloud,
 } from 'lucide-react';
 import { db } from '../../../db';
 import type { Course, ClassSlot, AttendanceRecord, AttendanceStatus } from '../../../db/schema';
 import { formatMinutesToTime } from '../../../lib/countdown';
 import { AttendanceCard } from '../components/AttendanceCard';
+import { UploadModal } from '../../../components/upload/UploadModal';
 
 const WEEKDAYS = [
   { day: 1, label: 'Mon', full: 'Monday' },
@@ -30,6 +32,7 @@ export const TimetableEditor: React.FC = () => {
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
   const [selectedDay, setSelectedDay] = useState<number>(new Date().getDay() || 1);
   const [activeTab, setActiveTab] = useState<'schedule' | 'attendance'>('schedule');
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
 
   const loadData = async () => {
     try {
@@ -118,29 +121,41 @@ export const TimetableEditor: React.FC = () => {
           <p className="text-xs text-text-muted mt-0.5">Classes, lecture halls & bunk safety</p>
         </div>
 
-        {/* View Toggle */}
-        <div className="flex items-center bg-surface border border-border rounded-xl p-1">
+        {/* Controls: View Toggle + Upload Button */}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center bg-surface border border-border rounded-xl p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('schedule')}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                activeTab === 'schedule'
+                  ? 'bg-primary text-background'
+                  : 'text-text-muted hover:text-text'
+              }`}
+            >
+              Classes
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('attendance')}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                activeTab === 'attendance'
+                  ? 'bg-primary text-background'
+                  : 'text-text-muted hover:text-text'
+              }`}
+            >
+              Bunk Calc
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => setActiveTab('schedule')}
-            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-              activeTab === 'schedule'
-                ? 'bg-primary text-background'
-                : 'text-text-muted hover:text-text'
-            }`}
+            onClick={() => setIsUploadOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-raised-surface border border-border hover:border-primary/40 text-xs font-semibold text-text hover:text-primary transition-all shadow-sm"
+            title="Upload timetable photo or PDF"
           >
-            Classes
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('attendance')}
-            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-              activeTab === 'attendance'
-                ? 'bg-primary text-background'
-                : 'text-text-muted hover:text-text'
-            }`}
-          >
-            Bunk Calc
+            <UploadCloud className="w-3.5 h-3.5 text-primary" />
+            <span className="hidden sm:inline">Upload</span>
           </button>
         </div>
       </div>
@@ -175,6 +190,14 @@ export const TimetableEditor: React.FC = () => {
                 <GraduationCap className="w-8 h-8 text-primary/40 mx-auto mb-2" />
                 <p className="text-sm font-medium text-text">No classes on this day!</p>
                 <p className="text-xs text-text-muted mt-1">Free day to study, work on projects, or relax.</p>
+                <button
+                  type="button"
+                  onClick={() => setIsUploadOpen(true)}
+                  className="mt-3 px-3.5 py-1.5 rounded-xl bg-primary/10 border border-primary/25 hover:bg-primary/20 text-xs font-semibold text-primary inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <UploadCloud className="w-3.5 h-3.5" />
+                  Upload Timetable Photo
+                </button>
               </div>
             ) : (
               daySlots.map((slot) => {
@@ -252,6 +275,15 @@ export const TimetableEditor: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Upload & Auto-fill Modal */}
+      <UploadModal
+        isOpen={isUploadOpen}
+        onClose={() => setIsUploadOpen(false)}
+        tab="classes"
+        tabTitle="Class Timetable"
+        onSaveSuccess={loadData}
+      />
     </div>
   );
 };

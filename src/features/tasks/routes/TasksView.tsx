@@ -9,12 +9,16 @@ import {
   CheckCircle2,
   ListFilter,
   Search,
+  UploadCloud,
+  Paperclip,
 } from 'lucide-react';
 import { db } from '../../../db';
-import type { TaskItem } from '../../../db/schema';
+import type { TaskItem, FileAttachment } from '../../../db/schema';
 import { TaskItemRow } from '../components/TaskItemRow';
 import { TaskAddModal } from '../components/TaskAddModal';
 import { getNextOccurrence } from '../lib/recurrence';
+import { UploadModal } from '../../../components/upload/UploadModal';
+import { AttachmentViewerModal } from '../../../components/upload/AttachmentViewerModal';
 
 type TaskTab = 'today' | 'upcoming' | 'inbox' | 'overdue' | 'completed';
 
@@ -23,6 +27,8 @@ export const TasksView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TaskTab>('today');
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [viewAttachment, setViewAttachment] = useState<FileAttachment | null>(null);
   const [undoToast, setUndoToast] = useState<{ message: string; task: TaskItem } | null>(null);
 
   const loadTasks = async () => {
@@ -190,14 +196,25 @@ export const TasksView: React.FC = () => {
           <h1 className="font-display font-bold text-2xl text-text">Tasks & To-Dos</h1>
           <p className="text-xs text-text-muted mt-0.5">Stay on top of hostel tasks and college work</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsAddModalOpen(true)}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary text-background font-semibold text-xs hover:bg-primary-hover shadow-lg shadow-primary/20 transition-all"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-          New Task
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsUploadOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-raised-surface border border-border hover:border-primary/40 text-xs font-semibold text-text hover:text-primary transition-all shadow-sm"
+            title="Upload to-do list photo or document"
+          >
+            <UploadCloud className="w-4 h-4 text-primary" />
+            <span className="hidden sm:inline">Upload</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsAddModalOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary text-background font-semibold text-xs hover:bg-primary-hover shadow-lg shadow-primary/20 transition-all"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            New Task
+          </button>
+        </div>
       </div>
 
       {/* Search Input */}
@@ -263,8 +280,18 @@ export const TasksView: React.FC = () => {
               <p className="text-xs text-text-muted mt-1">
                 {activeTab === 'completed'
                   ? 'Completed tasks will show here.'
-                  : 'Tap "New Task" above or use natural language!'}
+                  : 'Tap "New Task" above, use natural language, or upload a photo!'}
               </p>
+              {activeTab !== 'completed' && (
+                <button
+                  type="button"
+                  onClick={() => setIsUploadOpen(true)}
+                  className="mt-3 px-3.5 py-1.5 rounded-xl bg-primary/10 border border-primary/25 hover:bg-primary/20 text-xs font-semibold text-primary inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <UploadCloud className="w-3.5 h-3.5" />
+                  Upload Task List Photo
+                </button>
+              )}
             </motion.div>
           ) : (
             filteredTasks.map((task) => (
@@ -273,6 +300,7 @@ export const TasksView: React.FC = () => {
                 task={task}
                 onToggle={handleToggle}
                 onDelete={handleDelete}
+                onViewAttachment={setViewAttachment}
               />
             ))
           )}
@@ -304,6 +332,21 @@ export const TasksView: React.FC = () => {
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
         onSave={handleSaveNew}
+      />
+
+      {/* Upload & Auto-fill Modal */}
+      <UploadModal
+        isOpen={isUploadOpen}
+        onClose={() => setIsUploadOpen(false)}
+        tab="tasks"
+        tabTitle="Tasks"
+        onSaveSuccess={loadTasks}
+      />
+
+      {/* Attachment Viewer */}
+      <AttachmentViewerModal
+        attachment={viewAttachment}
+        onClose={() => setViewAttachment(null)}
       />
     </div>
   );

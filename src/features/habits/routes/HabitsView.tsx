@@ -9,15 +9,18 @@ import {
   Award,
   Calendar,
   X,
+  UploadCloud,
 } from 'lucide-react';
 import { db } from '../../../db';
 import type { Habit, HabitLog, HabitKind } from '../../../db/schema';
 import { computeHabitStreaks } from '../lib/habitStreak';
+import { UploadModal } from '../../../components/upload/UploadModal';
 
 export const HabitsView: React.FC = () => {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [logs, setLogs] = useState<HabitLog[]>([]);
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [newHabitName, setNewHabitName] = useState('');
   const [habitKind, setHabitKind] = useState<HabitKind>('check');
 
@@ -92,21 +95,57 @@ export const HabitsView: React.FC = () => {
   return (
     <div className="min-h-screen pb-24 pt-4 px-4 max-w-4xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
         <div>
           <h1 className="font-display font-bold text-2xl text-text">Habit Streaks</h1>
           <p className="text-xs text-text-muted mt-0.5">Build hostel discipline & consistency</p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsAddOpen(true)}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary text-background font-semibold text-xs hover:bg-primary-hover shadow-lg shadow-primary/20 transition-all"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-          New Habit
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsUploadOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface border border-border hover:border-accent-mint/50 text-xs font-semibold text-text hover:text-accent-mint transition-colors shadow-sm"
+          >
+            <UploadCloud className="w-4 h-4 text-accent-mint" />
+            Upload
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsAddOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary text-background font-semibold text-xs hover:bg-primary-hover shadow-lg shadow-primary/20 transition-all"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            New Habit
+          </button>
+        </div>
       </div>
+
+      {habits.length === 0 && (
+        <div className="py-12 text-center rounded-3xl bg-surface/30 border border-dashed border-border mb-6">
+          <Flame className="w-8 h-8 text-accent-mint/50 mx-auto mb-2" />
+          <p className="text-sm font-medium text-text">No habits tracked yet</p>
+          <p className="text-xs text-text-muted mt-1">Upload a photo of your habit tracker journal or routine checklist.</p>
+          <div className="flex items-center justify-center gap-2 mt-3">
+            <button
+              type="button"
+              onClick={() => setIsUploadOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-accent-mint/10 border border-accent-mint/25 hover:bg-accent-mint/20 text-xs font-semibold text-accent-mint inline-flex items-center gap-1.5 transition-colors"
+            >
+              <UploadCloud className="w-3.5 h-3.5" />
+              Upload Habits
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsAddOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-surface border border-border hover:border-primary/50 text-xs font-semibold text-text inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5 text-primary" />
+              New Habit
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Habit List */}
       <div className="space-y-3">
@@ -251,6 +290,14 @@ export const HabitsView: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+
+      <UploadModal
+        isOpen={isUploadOpen}
+        onClose={() => setIsUploadOpen(false)}
+        tab="habits"
+        tabTitle="Habits"
+        onSaveSuccess={loadData}
+      />
     </div>
   );
 };

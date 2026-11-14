@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, Calendar, Repeat, Trash2, Tag, AlertCircle } from 'lucide-react';
-import type { TaskItem } from '../../../db/schema';
+import { Check, Calendar, Repeat, Trash2, Tag, AlertCircle, Paperclip } from 'lucide-react';
+import type { TaskItem, FileAttachment } from '../../../db/schema';
 import { format } from 'date-fns';
 
 interface TaskItemRowProps {
@@ -9,6 +9,7 @@ interface TaskItemRowProps {
   onToggle: (task: TaskItem) => void;
   onDelete: (id: string) => void;
   onEdit?: (task: TaskItem) => void;
+  onViewAttachment?: (att: FileAttachment) => void;
 }
 
 export const TaskItemRow: React.FC<TaskItemRowProps> = ({
@@ -16,6 +17,7 @@ export const TaskItemRow: React.FC<TaskItemRowProps> = ({
   onToggle,
   onDelete,
   onEdit,
+  onViewAttachment,
 }) => {
   const [swiping, setSwiping] = useState(false);
   const isDone = task.status === 'done';
@@ -138,6 +140,22 @@ export const TaskItemRow: React.FC<TaskItemRowProps> = ({
               #{tag}
             </span>
           ))}
+
+          {/* Attachment Pill */}
+          {task.attachment && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onViewAttachment?.(task.attachment!);
+              }}
+              className="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors"
+              title={`View ${task.attachment.name}`}
+            >
+              <Paperclip className="w-3 h-3" />
+              <span className="truncate max-w-[120px]">{task.attachment.name}</span>
+            </button>
+          )}
         </div>
       </div>
 

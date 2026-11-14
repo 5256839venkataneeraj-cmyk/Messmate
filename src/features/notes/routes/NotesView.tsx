@@ -12,16 +12,22 @@ import {
   CheckSquare,
   DollarSign,
   Bookmark,
+  UploadCloud,
+  Paperclip,
 } from 'lucide-react';
 import { db } from '../../../db';
-import type { Note } from '../../../db/schema';
+import type { Note, FileAttachment } from '../../../db/schema';
 import { format } from 'date-fns';
+import { UploadModal } from '../../../components/upload/UploadModal';
+import { AttachmentViewerModal } from '../../../components/upload/AttachmentViewerModal';
 
 export const NotesView: React.FC = () => {
   const [notes, setNotes] = useState<Note[]>([]);
   const [captureText, setCaptureText] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [viewAttachment, setViewAttachment] = useState<FileAttachment | null>(null);
 
   const loadNotes = async () => {
     try {
@@ -127,11 +133,20 @@ export const NotesView: React.FC = () => {
   return (
     <div className="min-h-screen pb-24 pt-4 px-4 max-w-4xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
         <div>
           <h1 className="font-display font-bold text-2xl text-text">Notes & Quick Capture</h1>
           <p className="text-xs text-text-muted mt-0.5">Catch hostel room ideas, lecture points & thoughts</p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setIsUploadOpen(true)}
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-surface border border-border hover:border-accent-sand/50 text-xs font-semibold text-text hover:text-accent-sand transition-colors shadow-sm"
+        >
+          <UploadCloud className="w-4 h-4 text-accent-sand" />
+          Upload Document
+        </button>
       </div>
 
       {/* Quick Capture Top Bar */}
@@ -241,6 +256,22 @@ export const NotesView: React.FC = () => {
               <p className="text-xs text-text/90 whitespace-pre-wrap leading-relaxed line-clamp-4">
                 {note.body}
               </p>
+
+              {note.attachment && (
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setViewAttachment(note.attachment!);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-mono text-accent-sand hover:text-accent-sand/80 bg-accent-sand/10 hover:bg-accent-sand/20 px-2.5 py-1 rounded-lg border border-accent-sand/20 transition-colors"
+                  >
+                    <Paperclip className="w-3 h-3" />
+                    Attachment ({note.attachment.name})
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="mt-4 pt-3 border-t border-border/40 flex items-center justify-between text-[10px] text-text-muted">
@@ -258,7 +289,36 @@ export const NotesView: React.FC = () => {
             </div>
           </motion.div>
         ))}
+
+        {filteredNotes.length === 0 && (
+          <div className="py-12 text-center rounded-3xl bg-surface/30 border border-dashed border-border col-span-full">
+            <FileText className="w-8 h-8 text-accent-sand/50 mx-auto mb-2" />
+            <p className="text-sm font-medium text-text">No notes found</p>
+            <p className="text-xs text-text-muted mt-1">Upload a photo of handwritten notes, lecture slides, or PDF reading materials.</p>
+            <button
+              type="button"
+              onClick={() => setIsUploadOpen(true)}
+              className="mt-3 px-3.5 py-1.5 rounded-xl bg-accent-sand/10 border border-accent-sand/25 hover:bg-accent-sand/20 text-xs font-semibold text-accent-sand inline-flex items-center gap-1.5 transition-colors"
+            >
+              <UploadCloud className="w-3.5 h-3.5" />
+              Upload Document or Photo
+            </button>
+          </div>
+        )}
       </div>
+
+      <UploadModal
+        isOpen={isUploadOpen}
+        onClose={() => setIsUploadOpen(false)}
+        tab="notes"
+        tabTitle="Notes & Documents"
+        onSaveSuccess={loadNotes}
+      />
+
+      <AttachmentViewerModal
+        attachment={viewAttachment}
+        onClose={() => setViewAttachment(null)}
+      />
     </div>
   );
 };

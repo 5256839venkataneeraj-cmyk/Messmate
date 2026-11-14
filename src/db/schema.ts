@@ -2,6 +2,15 @@
  * db/schema.ts – Comprehensive TypeScript interfaces for all Dexie tables
  */
 
+// --- 0. Attachments ---
+export interface FileAttachment {
+  name: string;
+  type: string;
+  size: number;
+  dataUrl: string; // Base64 data URL for offline storage
+  uploadedAt: number;
+}
+
 // --- 1. Money & Expenses ---
 export interface Expense {
   id: string;             // uuid
@@ -69,6 +78,7 @@ export interface TaskItem {
   parentId?: string;      // for subtasks
   tags: string[];
   sortOrder: number;
+  attachment?: FileAttachment;
   createdAt: number;
   updatedAt: number;
   deletedAt?: number;
@@ -158,6 +168,7 @@ export interface Assignment {
   weightPct?: number;
   submissionNote?: string;
   linkedTaskId?: string;
+  attachment?: FileAttachment;
   createdAt: number;
   updatedAt: number;
 }
@@ -181,6 +192,7 @@ export interface Exam {
   seat?: string;
   syllabus: SyllabusTopic[];
   score?: string;
+  attachment?: FileAttachment;
   createdAt: number;
   updatedAt: number;
 }
@@ -233,6 +245,7 @@ export interface Note {
   updatedAt: number;
   deletedAt?: number;
   inbox: boolean;         // true if in quick capture inbox
+  attachment?: FileAttachment;
 }
 
 // --- Settings & Module Configuration ---

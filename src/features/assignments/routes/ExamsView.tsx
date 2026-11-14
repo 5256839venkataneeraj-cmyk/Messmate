@@ -10,15 +10,21 @@ import {
   AlertCircle,
   Plus,
   BookOpen,
+  UploadCloud,
+  Paperclip,
 } from 'lucide-react';
 import { db } from '../../../db';
-import type { Exam, Course, SyllabusTopic } from '../../../db/schema';
+import type { Exam, Course, SyllabusTopic, FileAttachment } from '../../../db/schema';
 import { format } from 'date-fns';
+import { UploadModal } from '../../../components/upload/UploadModal';
+import { AttachmentViewerModal } from '../../../components/upload/AttachmentViewerModal';
 
 export const ExamsView: React.FC = () => {
   const [exams, setExams] = useState<Exam[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [viewAttachment, setViewAttachment] = useState<FileAttachment | null>(null);
 
   const loadData = async () => {
     try {
@@ -118,12 +124,37 @@ export const ExamsView: React.FC = () => {
   return (
     <div className="min-h-screen pb-24 pt-4 px-4 max-w-4xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
         <div>
           <h1 className="font-display font-bold text-2xl text-text">Exam Countdowns</h1>
           <p className="text-xs text-text-muted mt-0.5">Syllabus readiness & venue details</p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setIsUploadOpen(true)}
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-surface border border-border hover:border-warning/50 text-xs font-semibold text-text hover:text-warning transition-colors shadow-sm"
+        >
+          <UploadCloud className="w-4 h-4 text-warning" />
+          Upload Schedule
+        </button>
       </div>
+
+      {exams.length === 0 && (
+        <div className="py-12 text-center rounded-3xl bg-surface/30 border border-dashed border-border mb-6">
+          <BookOpen className="w-8 h-8 text-warning/50 mx-auto mb-2" />
+          <p className="text-sm font-medium text-text">No exams scheduled</p>
+          <p className="text-xs text-text-muted mt-1">Upload your datesheet, hall ticket, or syllabus to start countdowns.</p>
+          <button
+            type="button"
+            onClick={() => setIsUploadOpen(true)}
+            className="mt-3 px-3.5 py-1.5 rounded-xl bg-warning/10 border border-warning/25 hover:bg-warning/20 text-xs font-semibold text-warning inline-flex items-center gap-1.5 transition-colors"
+          >
+            <UploadCloud className="w-3.5 h-3.5" />
+            Upload Exam Schedule
+          </button>
+        </div>
+      )}
 
       {selectedExam && (
         <>
@@ -190,6 +221,19 @@ export const ExamsView: React.FC = () => {
                     </strong>
                   </div>
                 </div>
+
+                {selectedExam.attachment && (
+                  <div className="mt-3 pt-2 border-t border-border/40">
+                    <button
+                      type="button"
+                      onClick={() => setViewAttachment(selectedExam.attachment!)}
+                      className="inline-flex items-center gap-1.5 text-xs font-mono text-warning hover:text-warning/80 bg-warning/10 hover:bg-warning/20 px-3 py-1.5 rounded-xl border border-warning/20 transition-colors"
+                    >
+                      <Paperclip className="w-3.5 h-3.5" />
+                      View Uploaded Document ({selectedExam.attachment.name})
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -275,6 +319,18 @@ export const ExamsView: React.FC = () => {
                 <p className="text-[11px] text-text-muted mt-0.5">
                   {format(new Date(exam.dateTime), 'MMM d, yyyy')}
                 </p>
+                {exam.attachment && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setViewAttachment(exam.attachment!);
+                    }}
+                    className="inline-flex items-center gap-1 text-[10px] font-mono text-warning hover:underline mt-1"
+                  >
+                    <Paperclip className="w-2.5 h-2.5" /> Attachment
+                  </button>
+                )}
               </div>
 
               <span className="text-xs font-mono font-bold text-warning">
@@ -284,6 +340,19 @@ export const ExamsView: React.FC = () => {
           );
         })}
       </div>
+
+      <UploadModal
+        isOpen={isUploadOpen}
+        onClose={() => setIsUploadOpen(false)}
+        tab="exams"
+        tabTitle="Exam Schedule"
+        onSaveSuccess={loadData}
+      />
+
+      <AttachmentViewerModal
+        attachment={viewAttachment}
+        onClose={() => setViewAttachment(null)}
+      />
     </div>
   );
 };

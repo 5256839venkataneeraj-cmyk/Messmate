@@ -10,15 +10,20 @@ import {
   Check,
   Calendar,
   Sparkles,
+  Paperclip,
 } from 'lucide-react';
 import { db } from '../../../db';
-import type { Assignment, Course } from '../../../db/schema';
+import type { Assignment, Course, FileAttachment } from '../../../db/schema';
 import { format, formatDistanceToNow } from 'date-fns';
+import { UploadModal } from '../../../components/upload/UploadModal';
+import { AttachmentViewerModal } from '../../../components/upload/AttachmentViewerModal';
 
 export const AssignmentsView: React.FC = () => {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [activeTab, setActiveTab] = useState<'pending' | 'submitted'>('pending');
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [viewAttachment, setViewAttachment] = useState<FileAttachment | null>(null);
 
   const loadData = async () => {
     try {
@@ -111,29 +116,41 @@ export const AssignmentsView: React.FC = () => {
           <p className="text-xs text-text-muted mt-0.5">Track lab records, assignments & submissions</p>
         </div>
 
-        {/* Tab switcher */}
-        <div className="flex items-center bg-surface border border-border rounded-xl p-1">
+        {/* Controls: Tab switcher + Upload Button */}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center bg-surface border border-border rounded-xl p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('pending')}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                activeTab === 'pending'
+                  ? 'bg-primary text-background'
+                  : 'text-text-muted hover:text-text'
+              }`}
+            >
+              Pending ({pending.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('submitted')}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                activeTab === 'submitted'
+                  ? 'bg-primary text-background'
+                  : 'text-text-muted hover:text-text'
+              }`}
+            >
+              Submitted ({submitted.length})
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => setActiveTab('pending')}
-            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-              activeTab === 'pending'
-                ? 'bg-primary text-background'
-                : 'text-text-muted hover:text-text'
-            }`}
+            onClick={() => setIsUploadOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-raised-surface border border-border hover:border-primary/40 text-xs font-semibold text-text hover:text-primary transition-all shadow-sm"
+            title="Upload assignment document or screenshot"
           >
-            Pending ({pending.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('submitted')}
-            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-              activeTab === 'submitted'
-                ? 'bg-primary text-background'
-                : 'text-text-muted hover:text-text'
-            }`}
-          >
-            Submitted ({submitted.length})
+            <UploadCloud className="w-3.5 h-3.5 text-primary" />
+            <span className="hidden sm:inline">Upload</span>
           </button>
         </div>
       </div>
@@ -157,6 +174,7 @@ export const AssignmentsView: React.FC = () => {
                     course={courses.find((c) => c.id === item.courseId)}
                     zone="critical"
                     onToggle={handleToggleStatus}
+                    onViewAttachment={setViewAttachment}
                   />
                 ))}
               </div>
@@ -180,6 +198,7 @@ export const AssignmentsView: React.FC = () => {
                     course={courses.find((c) => c.id === item.courseId)}
                     zone="approaching"
                     onToggle={handleToggleStatus}
+                    onViewAttachment={setViewAttachment}
                   />
                 ))}
               </div>
@@ -203,6 +222,7 @@ export const AssignmentsView: React.FC = () => {
                     course={courses.find((c) => c.id === item.courseId)}
                     zone="safe"
                     onToggle={handleToggleStatus}
+                    onViewAttachment={setViewAttachment}
                   />
                 ))}
               </div>
@@ -214,6 +234,14 @@ export const AssignmentsView: React.FC = () => {
               <CheckCircle2 className="w-8 h-8 text-success/50 mx-auto mb-2" />
               <p className="text-sm font-medium text-text">All caught up!</p>
               <p className="text-xs text-text-muted mt-1">No pending assignments or lab reports.</p>
+              <button
+                type="button"
+                onClick={() => setIsUploadOpen(true)}
+                className="mt-3 px-3.5 py-1.5 rounded-xl bg-primary/10 border border-primary/25 hover:bg-primary/20 text-xs font-semibold text-primary inline-flex items-center gap-1.5 transition-colors"
+              >
+                <UploadCloud className="w-3.5 h-3.5" />
+                Upload Coursework Document
+              </button>
             </div>
           )}
         </div>
@@ -226,10 +254,26 @@ export const AssignmentsView: React.FC = () => {
               course={courses.find((c) => c.id === item.courseId)}
               zone="submitted"
               onToggle={handleToggleStatus}
+              onViewAttachment={setViewAttachment}
             />
           ))}
         </div>
       )}
+
+      {/* Upload & Auto-fill Modal */}
+      <UploadModal
+        isOpen={isUploadOpen}
+        onClose={() => setIsUploadOpen(false)}
+        tab="deadlines"
+        tabTitle="Course Deadlines"
+        onSaveSuccess={loadData}
+      />
+
+      {/* Attachment Viewer */}
+      <AttachmentViewerModal
+        attachment={viewAttachment}
+        onClose={() => setViewAttachment(null)}
+      />
     </div>
   );
 };
@@ -239,9 +283,16 @@ interface AssignmentCardProps {
   course?: Course;
   zone: 'critical' | 'approaching' | 'safe' | 'submitted';
   onToggle: (item: Assignment) => void;
+  onViewAttachment?: (att: FileAttachment) => void;
 }
 
-const AssignmentCard: React.FC<AssignmentCardProps> = ({ item, course, zone, onToggle }) => {
+const AssignmentCard: React.FC<AssignmentCardProps> = ({
+  item,
+  course,
+  zone,
+  onToggle,
+  onViewAttachment,
+}) => {
   const isSubmitted = zone === 'submitted';
 
   return (
@@ -282,7 +333,7 @@ const AssignmentCard: React.FC<AssignmentCardProps> = ({ item, course, zone, onT
             <p className="text-xs text-text-muted mt-1 line-clamp-2">{item.submissionNote}</p>
           )}
 
-          <div className="flex items-center gap-2 mt-3 pt-2 border-t border-border/40 text-xs text-text-muted">
+          <div className="flex items-center gap-2 mt-3 pt-2 border-t border-border/40 text-xs text-text-muted flex-wrap">
             <span className="flex items-center gap-1">
               <Calendar className="w-3.5 h-3.5 text-primary" />
               {format(new Date(item.dueAt), 'EEE, MMM d, h:mm a')}
@@ -291,6 +342,22 @@ const AssignmentCard: React.FC<AssignmentCardProps> = ({ item, course, zone, onT
             <span className="font-mono text-primary font-semibold">
               {formatDistanceToNow(new Date(item.dueAt), { addSuffix: true })}
             </span>
+            {item.attachment && onViewAttachment && (
+              <>
+                <span>•</span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onViewAttachment(item.attachment!);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-mono text-accent-coral hover:text-accent-coral/80 bg-accent-coral/10 hover:bg-accent-coral/20 px-2 py-0.5 rounded-md border border-accent-coral/20 transition-colors"
+                >
+                  <Paperclip className="w-3 h-3" />
+                  Attachment
+                </button>
+              </>
+            )}
           </div>
         </div>
 
