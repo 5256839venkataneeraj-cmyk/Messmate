@@ -31,6 +31,82 @@ interface UploadModalProps {
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 
+/**
+ * Resizes an image client-side to maximum 1600px on its longest edge
+ */
+const resizeImageIfNeeded = (dataUrl: string, mimeType: string): Promise<string> => {
+  return new Promise((resolve) => {
+    if (!mimeType.startsWith('image/')) {
+      return resolve(dataUrl);
+    }
+
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 1600;
+      let width = img.width;
+      let height = img.height;
+
+      if (width <= maxDim && height <= maxDim) {
+        return resolve(dataUrl);
+      }
+
+      if (width > height) {
+        height = Math.round((height * maxDim) / width);
+        width = maxDim;
+      } else {
+        width = Math.round((width * maxDim) / height);
+        height = maxDim;
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return resolve(dataUrl);
+
+      ctx.drawImage(img, 0, 0, width, height);
+      const compressed = canvas.toDataURL('image/jpeg', 0.88);
+      resolve(compressed);
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+};
+
+const dayToWeekdayNumber = (dayStr: any): number => {
+  if (typeof dayStr === 'number') return dayStr;
+  const s = String(dayStr || '').toUpperCase().trim();
+  if (s.startsWith('MON')) return 1;
+  if (s.startsWith('TUE')) return 2;
+  if (s.startsWith('WED')) return 3;
+  if (s.startsWith('THU')) return 4;
+  if (s.startsWith('FRI')) return 5;
+  if (s.startsWith('SAT')) return 6;
+  if (s.startsWith('SUN')) return 0;
+  return 1;
+};
+
+const weekdayNumberToDay = (num: number): 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN' => {
+  switch (num) {
+    case 1:
+      return 'MON';
+    case 2:
+      return 'TUE';
+    case 3:
+      return 'WED';
+    case 4:
+      return 'THU';
+    case 5:
+      return 'FRI';
+    case 6:
+      return 'SAT';
+    case 0:
+      return 'SUN';
+    default:
+      return 'MON';
+  }
+};
+
 export const UploadModal: React.FC<UploadModalProps> = ({
   isOpen,
   onClose,
@@ -43,6 +119,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   const [fileDataUrl, setFileDataUrl] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [zeroResultWarning, setZeroResultWarning] = useState<string | null>(null);
   const [extractedItems, setExtractedItems] = useState<any[]>([]);
   const [keepAttachment, setKeepAttachment] = useState<boolean>(true);
   const [duplicateFlags, setDuplicateFlags] = useState<boolean[]>([]);
@@ -89,6 +166,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       setFileDataUrl('');
       setIsLoading(false);
       setError(null);
+      setZeroResultWarning(null);
       setExtractedItems([]);
       setDuplicateFlags([]);
     }
@@ -108,6 +186,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
   const processFile = async (selectedFile: File) => {
     setError(null);
+    setZeroResultWarning(null);
 
     // Validate size (10 MB limit)
     if (selectedFile.size > MAX_FILE_SIZE_BYTES) {
@@ -115,21 +194,38 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       return;
     }
 
-    // Validate format
-    const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'application/pdf'];
-    if (!validTypes.includes(selectedFile.type)) {
-      setError('Unsupported file type. Please upload a PNG, JPG, WEBP screenshot or PDF document.');
+    // Validate format (PNG, JPG, JPEG, WEBP, PDF, DOCX)
+    const nameLower = selectedFile.name.toLowerCase();
+    const isDocx = nameLower.endsWith('.docx') || selectedFile.type.includes('wordprocessingml');
+    const isPdf = selectedFile.type === 'application/pdf' || nameLower.endsWith('.pdf');
+    const isImage = selectedFile.type.startsWith('image/') || /\.(png|jpe?g|webp|heic|heif)$/i.test(nameLower);
+
+    if (!isImage && !isPdf && !isDocx) {
+      setError('Unsupported file format. Please upload a PDF document, Word document (.docx), or an image (PNG, JPG, WEBP).');
       return;
     }
 
     setFile(selectedFile);
 
-    // Convert to base64 Data URL
+    // Convert to base64 Data URL and resize if image
     const reader = new FileReader();
     reader.onload = async (e) => {
-      const dataUrl = e.target?.result as string;
+      let dataUrl = e.target?.result as string;
+
+      if (isImage) {
+        try {
+          dataUrl = await resizeImageIfNeeded(dataUrl, selectedFile.type || 'image/jpeg');
+        } catch {
+          // fallback to raw dataUrl
+        }
+      }
+
       setFileDataUrl(dataUrl);
-      await sendExtractionRequest(dataUrl, selectedFile.type, selectedFile.name);
+      const mime = isDocx
+        ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        : selectedFile.type || (isPdf ? 'application/pdf' : 'image/jpeg');
+
+      await sendExtractionRequest(dataUrl, mime, selectedFile.name);
     };
     reader.onerror = () => {
       setError('Failed to read file from your device. Please try again.');
@@ -155,6 +251,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   const sendExtractionRequest = async (dataUrl: string, mimeType: string, fileName: string) => {
     setIsLoading(true);
     setError(null);
+    setZeroResultWarning(null);
 
     try {
       const response = await fetch('/api/extract', {
@@ -174,14 +271,21 @@ export const UploadModal: React.FC<UploadModalProps> = ({
         throw new Error(resData.error || "Couldn't read this document. Try a clearer photo.");
       }
 
-      if (!resData.items || resData.items.length === 0) {
-        throw new Error("No items detected in this document. Please verify the document or try a clearer image.");
+      const receivedClasses = resData.classes || (tab === 'classes' ? resData.items : null);
+      const receivedItems = receivedClasses || resData.items || [];
+
+      if (!receivedItems || receivedItems.length === 0) {
+        setExtractedItems([]);
+        setZeroResultWarning(
+          resData.message || "Couldn't find a timetable in this file. Try a clearer or cropped photo, or add classes manually below."
+        );
+        return;
       }
 
       // Check for duplicates
-      const flags = resData.items.map((item: any) => checkIsDuplicate(item, existingItems, tab));
+      const flags = receivedItems.map((item: any) => checkIsDuplicate(item, existingItems, tab));
       setDuplicateFlags(flags);
-      setExtractedItems(resData.items);
+      setExtractedItems(receivedItems);
     } catch (err: any) {
       setError(err?.message || "Couldn't read this. Please try a clearer photo or document.");
     } finally {
@@ -193,8 +297,9 @@ export const UploadModal: React.FC<UploadModalProps> = ({
     if (!existing || existing.length === 0) return false;
 
     if (currentTab === 'classes') {
+      const weekday = dayToWeekdayNumber(item.day || item.dayOfWeek);
       const startMin = parseTimeToMinutes(item.startTime || '09:00');
-      return existing.some((s) => s.weekday === item.dayOfWeek && Math.abs(s.startMin - startMin) < 30);
+      return existing.some((s) => s.weekday === weekday && Math.abs(s.startMin - startMin) < 30);
     } else if (currentTab === 'deadlines') {
       return existing.some((a) => a.title.toLowerCase().trim() === (item.title || '').toLowerCase().trim());
     } else if (currentTab === 'exams') {
@@ -231,14 +336,13 @@ export const UploadModal: React.FC<UploadModalProps> = ({
     let newItem: any = {};
     if (tab === 'classes') {
       newItem = {
-        courseCode: 'NEW101',
-        courseName: 'New Subject',
+        day: 'MON',
         dayOfWeek: 1,
+        subject: 'New Class',
         startTime: '09:00',
         endTime: '10:00',
         room: 'LH-101',
         faculty: 'Instructor',
-        type: 'lecture',
       };
     } else if (tab === 'deadlines') {
       newItem = {
@@ -259,36 +363,39 @@ export const UploadModal: React.FC<UploadModalProps> = ({
         durationMin: 120,
         venue: 'Main Hall',
         seat: '',
-        syllabus: ['Topic 1'],
+        syllabus: ['Unit 1'],
       };
     } else if (tab === 'tasks') {
       newItem = {
         title: 'New Task',
-        priority: 'med',
-        dueDate: new Date().toISOString().split('T')[0],
-        dueTime: '18:00',
+        priority: 'none',
+        dueDate: '',
+        dueTime: '',
         tags: ['uploaded'],
       };
     } else if (tab === 'habits') {
       newItem = {
         name: 'New Habit',
         frequency: 'daily',
-        kind: 'check',
         target: 1,
         unit: 'times',
       };
     } else if (tab === 'notes') {
       newItem = {
-        title: file ? file.name.replace(/\.[^/.]+$/, '') : 'Extracted Note',
-        body: 'Extracted content from document.',
-        tags: ['uploaded'],
+        title: 'New Note',
+        body: 'Extracted content...',
+        tags: ['notes'],
       };
     }
+
     setExtractedItems((prev) => [...prev, newItem]);
     setDuplicateFlags((prev) => [...prev, false]);
+    setZeroResultWarning(null);
   };
 
   const handleConfirmSave = async () => {
+    if (extractedItems.length === 0) return;
+
     const attachment: FileAttachment | undefined =
       keepAttachment && file && fileDataUrl
         ? {
@@ -302,33 +409,43 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
     try {
       if (tab === 'classes') {
+        const existingCourses = await db.courses.toArray();
         for (const item of extractedItems) {
-          const code = (item.courseCode || 'COURSE').toUpperCase().trim();
-          let course = await db.courses.where('code').equalsIgnoreCase(code).first();
+          const rawSub = (item.subject || item.courseName || item.courseCode || 'CLASS').trim();
+          const codeMatch = rawSub.match(/^[A-Za-z]{2,5}\s?\d{2,4}/);
+          const code = codeMatch ? codeMatch[0].toUpperCase() : rawSub.substring(0, 10).toUpperCase();
+
+          let course = existingCourses.find(
+            (c) =>
+              c.code?.toUpperCase() === code ||
+              c.name?.toLowerCase() === rawSub.toLowerCase()
+          );
 
           if (!course) {
-            const courseId = `course_${code.toLowerCase()}_${Date.now()}`;
+            const courseId = `course_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
             course = {
               id: courseId,
               code,
-              name: item.courseName || code,
+              name: rawSub,
               color: '#FFB020',
               faculty: item.faculty || undefined,
               room: item.room || undefined,
               requiredAttendancePct: 75,
             };
             await db.courses.put(course);
+            existingCourses.push(course);
           }
 
+          const weekday = dayToWeekdayNumber(item.day || item.dayOfWeek);
           const slotId = `slot_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
           await db.classSlots.add({
             id: slotId,
             courseId: course.id,
-            weekday: Number(item.dayOfWeek) || 1,
+            weekday,
             startMin: parseTimeToMinutes(item.startTime || '09:00'),
             endMin: parseTimeToMinutes(item.endTime || '10:00'),
             room: item.room || course.room,
-            type: item.type || 'lecture',
+            type: 'lecture',
           });
         }
       } else if (tab === 'deadlines') {
@@ -448,32 +565,33 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       onSaveSuccess();
       onClose();
     } catch (saveErr: any) {
-      setError(`Failed to save items to database: ${saveErr?.message}`);
+      setError(`Failed to save items to your device: ${saveErr?.message}`);
     }
   };
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm overflow-y-auto">
         <div className="fixed inset-0" onClick={onClose} />
+
         <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 15 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          className="relative z-10 w-full max-w-3xl bg-surface border border-border rounded-3xl p-6 shadow-2xl flex flex-col max-h-[90vh] overflow-hidden"
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.96 }}
+          className="relative z-10 w-full max-w-2xl bg-surface border border-border rounded-3xl p-6 shadow-2xl overflow-hidden my-8 max-h-[90vh] flex flex-col"
         >
           {/* Header */}
           <div className="flex items-center justify-between pb-4 border-b border-border/50 shrink-0">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
+              <div className="w-9 h-9 rounded-2xl bg-primary/10 border border-primary/25 flex items-center justify-center text-primary">
                 <UploadCloud className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-display font-bold text-text text-lg flex items-center gap-2">
+                <h3 className="font-display font-bold text-text text-base">
                   Upload & Auto-fill {tabTitle}
                 </h3>
                 <p className="text-xs text-text-muted">
-                  Screenshots, timetable photos, schedules & PDFs auto-extracted with vision AI
+                  Timetable photos, PDFs, DOCX & screenshots auto-extracted with Vision AI
                 </p>
               </div>
             </div>
@@ -487,10 +605,10 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             </button>
           </div>
 
-          {/* Modal Content */}
-          <div className="flex-1 overflow-y-auto py-4 space-y-4">
-            {/* STEP 1: DROPZONE (if no extracted items yet and not loading) */}
-            {extractedItems.length === 0 && !isLoading && (
+          {/* Body */}
+          <div className="py-4 space-y-4 overflow-y-auto flex-1 pr-1">
+            {/* STEP 1: DROPZONE (Shown when no items extracted yet and not loading) */}
+            {extractedItems.length === 0 && !isLoading && !zeroResultWarning && (
               <div
                 onDragEnter={handleDrag}
                 onDragLeave={handleDrag}
@@ -506,7 +624,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/png,image/jpeg,image/webp,application/pdf"
+                  accept="image/png,image/jpeg,image/webp,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                   className="hidden"
                   onChange={handleFileChange}
                 />
@@ -520,11 +638,11 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                     Drop document or click to browse
                   </p>
                   <p className="text-xs text-text-muted mt-1">
-                    Accepts photos, screenshots, camera captures & PDFs (up to 10 MB)
+                    Accepts photos, screenshots, camera captures, PDFs & DOCX (up to 10 MB)
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 mt-1">
+                <div className="flex items-center gap-2 mt-1 flex-wrap justify-center">
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface border border-border/50 text-text-muted">
                     PNG
                   </span>
@@ -536,6 +654,9 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface border border-border/50 text-text-muted">
                     PDF
+                  </span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface border border-border/50 text-text-muted">
+                    DOCX
                   </span>
                 </div>
               </div>
@@ -551,13 +672,49 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 <div>
                   <p className="text-sm font-semibold text-text">Analyzing document with Vision AI...</p>
                   <p className="text-xs text-text-muted mt-1">
-                    Extracting and validating {tabTitle} records
+                    Resolving grid periods, merged blocks, subjects, rooms and times...
                   </p>
                 </div>
               </div>
             )}
 
-            {/* STEP 3: ERROR STATE */}
+            {/* ZERO EXTRACTION FALLBACK BANNER */}
+            {zeroResultWarning && !isLoading && extractedItems.length === 0 && (
+              <div className="p-6 rounded-3xl bg-surface border border-border text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-warning/15 border border-warning/30 flex items-center justify-center text-warning mx-auto">
+                  <AlertTriangle className="w-6 h-6" />
+                </div>
+                <div>
+                  <h4 className="font-display font-semibold text-text text-base">No Entries Detected</h4>
+                  <p className="text-xs text-text-muted mt-1 max-w-sm mx-auto">
+                    {zeroResultWarning}
+                  </p>
+                </div>
+                <div className="flex items-center justify-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setZeroResultWarning(null);
+                      fileInputRef.current?.click();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-surface border border-border hover:border-primary/50 text-xs font-semibold text-text hover:text-primary transition-colors flex items-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Retry with clearer photo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddItem}
+                    className="px-4 py-2 rounded-xl bg-primary text-background font-semibold text-xs hover:bg-primary-hover shadow-sm flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add {tab === 'classes' ? 'Classes' : 'Items'} Manually
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ERROR STATE */}
             {error && (
               <div className="p-4 rounded-2xl bg-danger/10 border border-danger/30 text-danger flex items-start gap-3">
                 <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
@@ -572,7 +729,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                     className="mt-2 text-xs font-semibold text-text bg-raised-surface hover:bg-surface border border-border px-3 py-1 rounded-xl inline-flex items-center gap-1.5 transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5 text-primary" />
-                    Try a clearer photo or document
+                    Try another photo or document
                   </button>
                 </div>
               </div>
@@ -584,10 +741,10 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 <div className="flex items-center justify-between pb-1">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-mono font-bold uppercase tracking-wider text-primary px-2.5 py-0.5 rounded-md bg-primary/10 border border-primary/20">
-                      {extractedItems.length} {extractedItems.length === 1 ? 'Item' : 'Items'} Extracted
+                      {extractedItems.length} {extractedItems.length === 1 ? 'Class' : 'Classes'} Extracted
                     </span>
                     <span className="text-xs text-text-muted">
-                      Review and edit before confirming
+                      Review, adjust, or add entries before saving
                     </span>
                   </div>
 
@@ -605,6 +762,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 <div className="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
                   {extractedItems.map((item, idx) => {
                     const isDup = duplicateFlags[idx];
+                    const activeDay = weekdayNumberToDay(dayToWeekdayNumber(item.day || item.dayOfWeek));
 
                     return (
                       <div
@@ -619,7 +777,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                         {isDup && (
                           <div className="flex items-center gap-1.5 mb-2.5 text-[11px] font-semibold text-warning bg-warning/10 px-2.5 py-1 rounded-lg border border-warning/20">
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                            <span>Possible duplicate: An entry with similar details already exists.</span>
+                            <span>Likely duplicate: Similar slot already exists on {activeDay}.</span>
                           </div>
                         )}
 
@@ -630,72 +788,72 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                             {tab === 'classes' && (
                               <>
                                 <div>
-                                  <label className="text-[10px] text-text-muted font-mono block mb-1">Code</label>
-                                  <input
-                                    type="text"
-                                    value={item.courseCode || ''}
-                                    onChange={(e) => handleUpdateItem(idx, 'courseCode', e.target.value)}
-                                    className="w-full bg-surface border border-border rounded-xl px-2.5 py-1 text-xs font-mono font-bold text-text focus:outline-none focus:border-primary"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="text-[10px] text-text-muted font-mono block mb-1">Subject</label>
-                                  <input
-                                    type="text"
-                                    value={item.courseName || ''}
-                                    onChange={(e) => handleUpdateItem(idx, 'courseName', e.target.value)}
-                                    className="w-full bg-surface border border-border rounded-xl px-2.5 py-1 text-xs text-text focus:outline-none focus:border-primary"
-                                  />
-                                </div>
-                                <div>
                                   <label className="text-[10px] text-text-muted font-mono block mb-1">Day</label>
                                   <select
-                                    value={item.dayOfWeek ?? 1}
-                                    onChange={(e) => handleUpdateItem(idx, 'dayOfWeek', Number(e.target.value))}
+                                    value={activeDay}
+                                    onChange={(e) => {
+                                      handleUpdateItem(idx, 'day', e.target.value);
+                                      handleUpdateItem(idx, 'dayOfWeek', dayToWeekdayNumber(e.target.value));
+                                    }}
                                     className="w-full bg-surface border border-border rounded-xl px-2 py-1 text-xs text-text focus:outline-none focus:border-primary"
                                   >
-                                    <option value={1}>Monday</option>
-                                    <option value={2}>Tuesday</option>
-                                    <option value={3}>Wednesday</option>
-                                    <option value={4}>Thursday</option>
-                                    <option value={5}>Friday</option>
-                                    <option value={6}>Saturday</option>
-                                    <option value={0}>Sunday</option>
+                                    <option value="MON">Monday (MON)</option>
+                                    <option value="TUE">Tuesday (TUE)</option>
+                                    <option value="WED">Wednesday (WED)</option>
+                                    <option value="THU">Thursday (THU)</option>
+                                    <option value="FRI">Friday (FRI)</option>
+                                    <option value="SAT">Saturday (SAT)</option>
+                                    <option value="SUN">Sunday (SUN)</option>
                                   </select>
                                 </div>
+                                <div className="sm:col-span-2">
+                                  <label className="text-[10px] text-text-muted font-mono block mb-1">Subject / Course</label>
+                                  <input
+                                    type="text"
+                                    value={item.subject || item.courseName || item.courseCode || ''}
+                                    onChange={(e) => {
+                                      handleUpdateItem(idx, 'subject', e.target.value);
+                                      handleUpdateItem(idx, 'courseName', e.target.value);
+                                    }}
+                                    placeholder="e.g. Operating Systems / CS302"
+                                    className="w-full bg-surface border border-border rounded-xl px-2.5 py-1 text-xs font-semibold text-text focus:outline-none focus:border-primary"
+                                  />
+                                </div>
                                 <div>
-                                  <label className="text-[10px] text-text-muted font-mono block mb-1">Time</label>
-                                  <div className="flex items-center gap-1">
-                                    <input
-                                      type="text"
-                                      placeholder="09:00"
-                                      value={item.startTime || ''}
-                                      onChange={(e) => handleUpdateItem(idx, 'startTime', e.target.value)}
-                                      className="w-full bg-surface border border-border rounded-xl px-2 py-1 text-xs font-mono text-text focus:outline-none focus:border-primary"
-                                    />
-                                    <span className="text-text-muted text-xs">-</span>
-                                    <input
-                                      type="text"
-                                      placeholder="10:00"
-                                      value={item.endTime || ''}
-                                      onChange={(e) => handleUpdateItem(idx, 'endTime', e.target.value)}
-                                      className="w-full bg-surface border border-border rounded-xl px-2 py-1 text-xs font-mono text-text focus:outline-none focus:border-primary"
-                                    />
-                                  </div>
+                                  <label className="text-[10px] text-text-muted font-mono block mb-1">Start Time (24h)</label>
+                                  <input
+                                    type="text"
+                                    placeholder="09:00"
+                                    value={item.startTime || '09:00'}
+                                    onChange={(e) => handleUpdateItem(idx, 'startTime', e.target.value)}
+                                    className="w-full bg-surface border border-border rounded-xl px-2 py-1 text-xs font-mono text-text focus:outline-none focus:border-primary"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[10px] text-text-muted font-mono block mb-1">End Time (24h)</label>
+                                  <input
+                                    type="text"
+                                    placeholder="10:00"
+                                    value={item.endTime || '10:00'}
+                                    onChange={(e) => handleUpdateItem(idx, 'endTime', e.target.value)}
+                                    className="w-full bg-surface border border-border rounded-xl px-2 py-1 text-xs font-mono text-text focus:outline-none focus:border-primary"
+                                  />
                                 </div>
                                 <div>
                                   <label className="text-[10px] text-text-muted font-mono block mb-1">Room / Hall</label>
                                   <input
                                     type="text"
+                                    placeholder="e.g. LH-101 / Lab 2"
                                     value={item.room || ''}
                                     onChange={(e) => handleUpdateItem(idx, 'room', e.target.value)}
                                     className="w-full bg-surface border border-border rounded-xl px-2.5 py-1 text-xs text-text focus:outline-none focus:border-primary"
                                   />
                                 </div>
-                                <div>
-                                  <label className="text-[10px] text-text-muted font-mono block mb-1">Faculty</label>
+                                <div className="sm:col-span-3">
+                                  <label className="text-[10px] text-text-muted font-mono block mb-1">Faculty / Instructor</label>
                                   <input
                                     type="text"
+                                    placeholder="e.g. Prof. Alan Turing"
                                     value={item.faculty || ''}
                                     onChange={(e) => handleUpdateItem(idx, 'faculty', e.target.value)}
                                     className="w-full bg-surface border border-border rounded-xl px-2.5 py-1 text-xs text-text focus:outline-none focus:border-primary"
@@ -964,6 +1122,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   setExtractedItems([]);
                   setFile(null);
                   setError(null);
+                  setZeroResultWarning(null);
                 }}
                 className="text-xs text-text-muted hover:text-text px-3 py-2 rounded-xl transition-colors"
               >
