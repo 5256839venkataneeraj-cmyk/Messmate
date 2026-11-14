@@ -13,6 +13,10 @@ const LandingPage = lazy(() =>
   import('./landing/LandingPage').then((module) => ({ default: module.LandingPage }))
 );
 
+const DemoPage = lazy(() =>
+  import('./components/ferro-mesh/DemoPage').then((module) => ({ default: module.DemoPage }))
+);
+
 export const App: React.FC = () => {
   return (
     <BrowserRouter>
@@ -26,6 +30,10 @@ export const App: React.FC = () => {
         <Routes>
           {/* Landing Page Route */}
           <Route path="/" element={<LandingPage />} />
+
+          {/* Ferro-Mesh Interactive Showcase Demo Route */}
+          <Route path="/ferro" element={<DemoPage />} />
+          <Route path="/demo/ferro" element={<DemoPage />} />
 
           {/* Direct deep-link for PWA shortcut */}
           <Route path="/add" element={<AppShell />}>
