@@ -3,19 +3,29 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 function extractApiPlugin() {
+  const handler = async (req: any, res: any, next: any) => {
+    const url = req.url || '';
+    if (url.startsWith('/api/') || url === '/api') {
+      try {
+        const { handleExtractRequest } = await import('./src/server/extractHandler.js');
+        await handleExtractRequest(req, res);
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Server handler error: ' + err?.message }));
+      }
+      return;
+    }
+    next();
+  };
+
   return {
     name: 'extract-api-plugin',
     configureServer(server: any) {
-      server.middlewares.use('/api/extract', async (req: any, res: any) => {
-        if (req.method !== 'POST') {
-          res.statusCode = 405;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ error: 'Method not allowed' }));
-          return;
-        }
-        const { handleExtractRequest } = await import('./src/server/extractHandler.js');
-        await handleExtractRequest(req, res);
-      });
+      server.middlewares.use(handler);
+    },
+    configurePreviewServer(server: any) {
+      server.middlewares.use(handler);
     },
   };
 }

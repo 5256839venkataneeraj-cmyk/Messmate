@@ -253,21 +253,77 @@ export const UploadModal: React.FC<UploadModalProps> = ({
     setError(null);
     setZeroResultWarning(null);
 
+    const endpoint = tab === 'classes' ? '/api/extract-timetable' : '/api/extract';
+
     try {
-      const response = await fetch('/api/extract', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tab,
-          fileBase64: dataUrl,
-          mimeType,
-          fileName,
-        }),
-      });
+      let response: Response;
+      try {
+        response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: JSON.stringify({
+            tab,
+            fileBase64: dataUrl,
+            mimeType,
+            fileName,
+          }),
+        });
+      } catch (fetchNetworkErr: any) {
+        console.error('[Upload Network Error]:', fetchNetworkErr);
+
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          throw new Error('Your browser is offline. Please check your internet connection.');
+        }
+
+        // Ping /api/health to diagnose whether server is alive
+        let serverReachable = false;
+        try {
+          const healthRes = await fetch('/api/health', { signal: AbortSignal.timeout(3000) });
+          serverReachable = healthRes.ok;
+        } catch {
+          serverReachable = false;
+        }
+
+        if (!serverReachable) {
+          throw new Error(
+            'Backend server is unreachable (Failed to connect to /api/health). Please verify the server is running with "npm run dev".'
+          );
+        } else {
+          throw new Error(
+            `Connection to ${endpoint} was aborted or timed out. Please try again with a clearer or smaller photo.`
+          );
+        }
+      }
+
+      // Handle non-OK HTTP status codes
+      if (!response.ok) {
+        let errorMsg = '';
+        try {
+          const errJson = await response.json();
+          errorMsg = errJson.error || errJson.message;
+        } catch {
+          errorMsg = response.statusText;
+        }
+
+        if (response.status === 404) {
+          throw new Error(`API endpoint ${endpoint} was not found on this server (HTTP 404).`);
+        } else if (response.status === 413) {
+          throw new Error('File payload is too large for the server (HTTP 413). Please upload a smaller image or compressed PDF.');
+        } else if (response.status === 401 || response.status === 403) {
+          throw new Error(`Authentication Error (HTTP ${response.status}): GEMINI_API_KEY is missing or invalid in server environment.`);
+        } else if (response.status === 504 || response.status === 502) {
+          throw new Error(errorMsg || `Gateway Timeout (HTTP ${response.status}): The Vision AI provider took too long. Please retry.`);
+        } else {
+          throw new Error(errorMsg || `Server returned HTTP ${response.status}: ${response.statusText}`);
+        }
+      }
 
       const resData = await response.json();
 
-      if (!response.ok || !resData.success) {
+      if (!resData.success) {
         throw new Error(resData.error || "Couldn't read this document. Try a clearer photo.");
       }
 
