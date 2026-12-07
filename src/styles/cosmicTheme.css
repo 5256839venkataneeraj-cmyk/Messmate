@@ -1,0 +1,334 @@
+/* ============================================================
+   Cosmic Timetable Theme Tokens & Glassmorphic Utilities
+   Deep space gradients, celestial glass surfaces, glowing borders
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Orbitron:wght@500;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+/* ============================================================
+   THEME 1: COSMIC NIGHT (Default)
+   Deep space gradient (#05060f -> #0b1030 -> #1a0b2e)
+   Electric violet & cyan glows with warm star-gold accents
+   ============================================================ */
+:root,
+[data-cosmic-theme="cosmic"] {
+  /* Cosmic Background Layers */
+  --cosmic-bg-start: #05060f;
+  --cosmic-bg-mid:   #0b1030;
+  --cosmic-bg-end:   #1a0b2e;
+  --color-bg:        #070919;
+  --color-bg-gradient: radial-gradient(circle at 50% 0%, #17123d 0%, #0b1030 45%, #05060f 100%);
+
+  /* Celestial Glass Surfaces */
+  --color-surface:       rgba(255, 255, 255, 0.06);
+  --color-surface-hover: rgba(255, 255, 255, 0.10);
+  --color-surface-raised:rgba(255, 255, 255, 0.09);
+  --color-surface-active:rgba(255, 255, 255, 0.14);
+
+  /* Borders & Dividers */
+  --color-border:        rgba(255, 255, 255, 0.12);
+  --color-border-sm:     rgba(255, 255, 255, 0.08);
+  --color-border-glow:   rgba(139, 92, 246, 0.40);
+
+  /* Primary Cosmic Colors */
+  --color-primary:       #8b5cf6; /* Electric Violet */
+  --color-primary-hover: #9d74f8;
+  --color-primary-dim:   rgba(139, 92, 246, 0.16);
+  --color-primary-glow:  rgba(139, 92, 246, 0.35);
+
+  --color-secondary:     #22d3ee; /* Celestial Cyan */
+  --color-secondary-dim: rgba(34, 211, 238, 0.16);
+  --color-secondary-glow:rgba(34, 211, 238, 0.35);
+
+  --color-accent:        #fbbf24; /* Warm Star-Gold */
+  --color-accent-dim:    rgba(251, 191, 36, 0.16);
+  --color-accent-glow:   rgba(251, 191, 36, 0.35);
+
+  --color-danger:        #fb7185; /* Supernova Rose */
+  --color-danger-dim:    rgba(251, 113, 133, 0.16);
+
+  --color-safe:          #34d399; /* Mint Starlight */
+  --color-safe-dim:      rgba(52, 211, 153, 0.16);
+
+  /* Typography Colors */
+  --color-text:          #e8ecff; /* Main Starlight text */
+  --color-muted:         #9aa4d6; /* Muted cosmic blue-lavender */
+  --color-muted-sm:      #6874a7;
+
+  /* Glow Shadows */
+  --glow-primary:   0 0 25px rgba(139, 92, 246, 0.45);
+  --glow-secondary: 0 0 25px rgba(34, 211, 238, 0.45);
+  --glow-accent:    0 0 25px rgba(251, 191, 36, 0.45);
+  --shadow-glass:   0 8px 32px 0 rgba(0, 0, 0, 0.45);
+
+  /* Glass Blur */
+  --glass-blur:     14px;
+
+  /* Constellation Color Palette */
+  --constellation-1: #8b5cf6; /* Violet */
+  --constellation-2: #22d3ee; /* Cyan */
+  --constellation-3: #fbbf24; /* Gold */
+  --constellation-4: #fb7185; /* Rose */
+  --constellation-5: #34d399; /* Emerald */
+  --constellation-6: #818cf8; /* Indigo */
+  --constellation-7: #f472b6; /* Magenta */
+
+  /* Fonts */
+  --font-display: 'Space Grotesk', 'Orbitron', -apple-system, sans-serif;
+  --font-body:    'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono:    'JetBrains Mono', monospace;
+
+  /* Radii Scale */
+  --radius-card: 18px;
+  --radius-pill: 9999px;
+}
+
+/* ============================================================
+   THEME 2: AURORA (Northern Lights)
+   Teal / Emerald / Cosmic Purple
+   ============================================================ */
+[data-cosmic-theme="aurora"] {
+  --cosmic-bg-start: #031416;
+  --cosmic-bg-mid:   #062326;
+  --cosmic-bg-end:   #150c2c;
+  --color-bg:        #04171a;
+  --color-bg-gradient: radial-gradient(circle at 50% 0%, #0d383b 0%, #062326 45%, #031416 100%);
+
+  --color-surface:       rgba(20, 184, 166, 0.07);
+  --color-surface-hover: rgba(20, 184, 166, 0.12);
+  --color-surface-raised:rgba(255, 255, 255, 0.09);
+  --color-surface-active:rgba(20, 184, 166, 0.16);
+
+  --color-border:        rgba(45, 212, 191, 0.16);
+  --color-border-sm:     rgba(45, 212, 191, 0.10);
+  --color-border-glow:   rgba(16, 185, 129, 0.40);
+
+  --color-primary:       #10b981; /* Aurora Emerald */
+  --color-primary-hover: #34d399;
+  --color-primary-dim:   rgba(16, 185, 129, 0.16);
+  --color-primary-glow:  rgba(16, 185, 129, 0.35);
+
+  --color-secondary:     #06b6d4; /* Aurora Teal */
+  --color-secondary-dim: rgba(6, 182, 212, 0.16);
+  --color-secondary-glow:rgba(6, 182, 212, 0.35);
+
+  --color-accent:        #c084fc; /* Aurora Lilac */
+  --color-accent-dim:    rgba(192, 132, 252, 0.16);
+  --color-accent-glow:   rgba(192, 132, 252, 0.35);
+
+  --color-danger:        #fb7185;
+  --color-safe:          #10b981;
+
+  --color-text:          #e6fffa;
+  --color-muted:         #8ee0d3;
+  --color-muted-sm:      #5ba89c;
+
+  --glow-primary:   0 0 25px rgba(16, 185, 129, 0.45);
+  --glow-secondary: 0 0 25px rgba(6, 182, 212, 0.45);
+  --glow-accent:    0 0 25px rgba(192, 132, 252, 0.45);
+}
+
+/* ============================================================
+   THEME 3: NOVA (Sunset Stellar Flare)
+   Pink / Orange / Gold flare
+   ============================================================ */
+[data-cosmic-theme="nova"] {
+  --cosmic-bg-start: #190514;
+  --cosmic-bg-mid:   #2a0c20;
+  --cosmic-bg-end:   #15061b;
+  --color-bg:        #160613;
+  --color-bg-gradient: radial-gradient(circle at 50% 0%, #4a1236 0%, #2a0c20 45%, #15061b 100%);
+
+  --color-surface:       rgba(244, 63, 94, 0.07);
+  --color-surface-hover: rgba(244, 63, 94, 0.13);
+  --color-surface-raised:rgba(255, 255, 255, 0.09);
+  --color-surface-active:rgba(244, 63, 94, 0.17);
+
+  --color-border:        rgba(251, 113, 133, 0.16);
+  --color-border-sm:     rgba(251, 113, 133, 0.10);
+  --color-border-glow:   rgba(244, 63, 94, 0.40);
+
+  --color-primary:       #f43f5e; /* Flare Magenta / Pink */
+  --color-primary-hover: #fb7185;
+  --color-primary-dim:   rgba(244, 63, 94, 0.16);
+  --color-primary-glow:  rgba(244, 63, 94, 0.35);
+
+  --color-secondary:     #fb923c; /* Solar Orange */
+  --color-secondary-dim: rgba(251, 146, 60, 0.16);
+  --color-secondary-glow:rgba(251, 146, 60, 0.35);
+
+  --color-accent:        #fbbf24; /* Star Amber */
+  --color-accent-dim:    rgba(251, 191, 36, 0.16);
+  --color-accent-glow:   rgba(251, 191, 36, 0.35);
+
+  --color-danger:        #ef4444;
+  --color-safe:          #34d399;
+
+  --color-text:          #fff1f2;
+  --color-muted:         #f2a7b6;
+  --color-muted-sm:      #b36d7b;
+
+  --glow-primary:   0 0 25px rgba(244, 63, 94, 0.45);
+  --glow-secondary: 0 0 25px rgba(251, 146, 60, 0.45);
+  --glow-accent:    0 0 25px rgba(251, 191, 36, 0.45);
+}
+
+/* ============================================================
+   GLASSMORPHISM & HOVER LIGHT SWEEP UTILITIES
+   ============================================================ */
+.cosmic-glass-card {
+  position: relative;
+  background: var(--color-surface);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-glass);
+  overflow: hidden;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 240ms cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+              background 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Faint light sweep passes across card on hover */
+.cosmic-glass-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 70%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 50%,
+    transparent 100%
+  );
+  transform: skewX(-22deg);
+  pointer-events: none;
+  transition: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cosmic-glass-card:hover {
+    transform: translateY(-2px);
+    background: var(--color-surface-hover);
+    border-color: var(--color-border-glow);
+    box-shadow: 0 12px 36px 0 rgba(0, 0, 0, 0.55), var(--glow-primary);
+  }
+
+  .cosmic-glass-card:hover::before {
+    left: 150%;
+    transition: left 750ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+/* Cosmic Button Styles */
+.cosmic-button-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--color-primary) 0%, #6366f1 100%);
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 14px;
+  box-shadow: 0 4px 18px var(--color-primary-glow);
+  transition: all 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cosmic-button-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 24px var(--color-primary-glow), var(--glow-primary);
+  filter: brightness(1.08);
+}
+
+.cosmic-button-primary:active {
+  transform: translateY(1px);
+  filter: brightness(0.95);
+}
+
+/* Focus Rings with Cosmic Glow */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-dim), 0 0 16px var(--color-primary-glow);
+}
+
+/* ============================================================
+   COSMIC ANIMATIONS (Live Star Pulse, Orbit, Launchpad Portal)
+   ============================================================ */
+@keyframes cosmic-star-pulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 18px var(--color-primary-glow), inset 0 0 12px var(--color-primary-dim);
+    border-color: var(--color-primary);
+  }
+  50% {
+    transform: scale(1.015);
+    box-shadow: 0 0 32px var(--color-primary-glow), inset 0 0 20px var(--color-primary-dim);
+    border-color: var(--color-secondary);
+  }
+}
+
+.animate-cosmic-live {
+  animation: cosmic-star-pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes cosmic-orbit-cw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cosmic-orbit-ccw {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-orbit-ring {
+  animation: cosmic-orbit-cw 20s linear infinite;
+}
+
+.animate-orbit-ring-reverse {
+  animation: cosmic-orbit-ccw 14s linear infinite;
+}
+
+@keyframes cosmic-nebula-float {
+  0%, 100% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate(25px, -18px) scale(1.08);
+    opacity: 0.65;
+  }
+}
+
+.animate-nebula-float {
+  animation: cosmic-nebula-float 18s ease-in-out infinite alternate;
+}
+
+/* Accessibility: Disable motion when prefers-reduced-motion is on */
+@media (prefers-reduced-motion: reduce) {
+  .cosmic-glass-card::before,
+  .animate-cosmic-live,
+  .animate-orbit-ring,
+  .animate-orbit-ring-reverse,
+  .animate-nebula-float {
+    animation: none !important;
+    transition: none !important;
+  }
+  .cosmic-glass-card:hover {
+    transform: none !important;
+  }
+}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Flame, Check, Plus, ArrowRight } from 'lucide-react';
-import { db } from '../../../db';
+import { db, getTodayDateISO } from '../../../db';
 import type { Habit, HabitLog } from '../../../db/schema';
 import { computeHabitStreaks } from '../lib/habitStreak';
 
@@ -13,9 +13,10 @@ export const HabitsRowWidget: React.FC<HabitsRowWidgetProps> = ({ onNavigate }) 
   const [habits, setHabits] = useState<Habit[]>([]);
   const [logs, setLogs] = useState<HabitLog[]>([]);
 
-  const todayISO = new Date().toISOString().split('T')[0];
+  const [todayISO, setTodayISO] = useState<string>(() => getTodayDateISO());
 
   const loadData = async () => {
+    setTodayISO(getTodayDateISO());
     try {
       const hList = await db.habits.toArray();
       const lList = await db.habitLogs.toArray();
@@ -43,6 +44,15 @@ export const HabitsRowWidget: React.FC<HabitsRowWidgetProps> = ({ onNavigate }) 
 
   useEffect(() => {
     loadData();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') loadData();
+    };
+    window.addEventListener('focus', loadData);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', loadData);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   const handleToggle = async (habit: Habit) => {

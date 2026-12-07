@@ -15,9 +15,14 @@ import {
   Calendar,
   AlertTriangle,
   RotateCcw,
+  WifiOff,
 } from 'lucide-react';
-import { db } from '../../db';
-import type { FileAttachment } from '../../db/schema';
+import { db, getAiUsageToday, type AiUsageStatus } from '../../db';
+import type { FileAttachment, Course, ClassSlot } from '../../db/schema';
+import { saveTimetable, validateAndParseTimetableJSON } from '../../features/timetable/lib/timetableStorage';
+import { parseNaturalLanguageTask } from '../../features/tasks/lib/taskParser';
+import { AiServiceError, extractItems, extractTextFromDocxFile } from '../../lib/ai/gemini';
+import { useAppStore } from '../../store/useAppStore';
 
 export type UploadTab = 'classes' | 'deadlines' | 'exams' | 'tasks' | 'habits' | 'notes';
 
@@ -119,11 +124,13 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   const [fileDataUrl, setFileDataUrl] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<'offline' | 'quota' | 'failed' | null>(null);
   const [zeroResultWarning, setZeroResultWarning] = useState<string | null>(null);
   const [extractedItems, setExtractedItems] = useState<any[]>([]);
   const [keepAttachment, setKeepAttachment] = useState<boolean>(true);
   const [duplicateFlags, setDuplicateFlags] = useState<boolean[]>([]);
   const [existingItems, setExistingItems] = useState<any[]>([]);
+  const [aiUsage, setAiUsage] = useState<AiUsageStatus | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -157,6 +164,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       }
     };
     loadExisting();
+    getAiUsageToday().then(setAiUsage).catch(() => {});
   }, [isOpen, tab]);
 
   // Reset state when modal opens/closes
@@ -166,6 +174,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       setFileDataUrl('');
       setIsLoading(false);
       setError(null);
+      setErrorKind(null);
       setZeroResultWarning(null);
       setExtractedItems([]);
       setDuplicateFlags([]);
@@ -186,28 +195,84 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
   const processFile = async (selectedFile: File) => {
     setError(null);
+    setErrorKind(null);
     setZeroResultWarning(null);
+
+    // Validate empty file
+    if (!selectedFile || selectedFile.size === 0) {
+      setErrorKind('failed');
+      setError('The selected file is empty (0 bytes). Please upload a valid document or image.');
+      return;
+    }
 
     // Validate size (10 MB limit)
     if (selectedFile.size > MAX_FILE_SIZE_BYTES) {
+      setErrorKind('failed');
       setError(`File size (${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB) exceeds maximum allowed limit of 10 MB.`);
       return;
     }
 
-    // Validate format (PNG, JPG, JPEG, WEBP, PDF, DOCX)
     const nameLower = selectedFile.name.toLowerCase();
     const isDocx = nameLower.endsWith('.docx') || selectedFile.type.includes('wordprocessingml');
     const isPdf = selectedFile.type === 'application/pdf' || nameLower.endsWith('.pdf');
     const isImage = selectedFile.type.startsWith('image/') || /\.(png|jpe?g|webp|heic|heif)$/i.test(nameLower);
+    const isJson = nameLower.endsWith('.json') || selectedFile.type === 'application/json';
 
-    if (!isImage && !isPdf && !isDocx) {
-      setError('Unsupported file format. Please upload a PDF document, Word document (.docx), or an image (PNG, JPG, WEBP).');
+    if (!isImage && !isPdf && !isDocx && !isJson) {
+      setErrorKind('failed');
+      setError('Unsupported file format. Please upload an image (PNG, JPG, WEBP), document (PDF, DOCX), or JSON timetable backup.');
+      return;
+    }
+
+    // Handle JSON timetable directly on client
+    if (isJson) {
+      if (tab !== 'classes') {
+        setErrorKind('failed');
+        setError('JSON file uploads are currently supported for Timetable import.');
+        return;
+      }
+      try {
+        setIsLoading(true);
+        const text = await selectedFile.text();
+        const parsed = validateAndParseTimetableJSON(text);
+
+        const formatMins = (m: number) => {
+          const hh = Math.floor(m / 60).toString().padStart(2, '0');
+          const mm = (m % 60).toString().padStart(2, '0');
+          return `${hh}:${mm}`;
+        };
+
+        const items = parsed.slots.map((s) => {
+          const course = parsed.courses.find((c) => c.id === s.courseId);
+          return {
+            day: weekdayNumberToDay(s.weekday),
+            dayOfWeek: s.weekday,
+            subject: course?.name || course?.code || 'Class',
+            courseCode: course?.code || '',
+            courseName: course?.name || '',
+            startTime: formatMins(s.startMin),
+            endTime: formatMins(s.endMin),
+            room: s.room || course?.room || '',
+            faculty: course?.faculty || '',
+            type: s.type,
+          };
+        });
+
+        setFile(selectedFile);
+        setExtractedItems(items);
+        setDuplicateFlags(new Array(items.length).fill(false));
+      } catch (jsonErr: any) {
+        setErrorKind('failed');
+        setError(jsonErr?.message || 'Failed to parse JSON timetable file.');
+      } finally {
+        setIsLoading(false);
+      }
       return;
     }
 
     setFile(selectedFile);
 
-    // Convert to base64 Data URL and resize if image
+    // Preserve existing offline Base64 attachment storage (with 1600px resize for images)
     const reader = new FileReader();
     reader.onload = async (e) => {
       let dataUrl = e.target?.result as string;
@@ -221,13 +286,10 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       }
 
       setFileDataUrl(dataUrl);
-      const mime = isDocx
-        ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-        : selectedFile.type || (isPdf ? 'application/pdf' : 'image/jpeg');
-
-      await sendExtractionRequest(dataUrl, mime, selectedFile.name);
+      await runClientExtraction(selectedFile, isDocx);
     };
     reader.onerror = () => {
+      setErrorKind('failed');
       setError('Failed to read file from your device. Please try again.');
     };
     reader.readAsDataURL(selectedFile);
@@ -248,102 +310,94 @@ export const UploadModal: React.FC<UploadModalProps> = ({
     }
   };
 
-  const sendExtractionRequest = async (dataUrl: string, mimeType: string, fileName: string) => {
+  const runClientExtraction = async (selectedFile: File, isDocx: boolean) => {
     setIsLoading(true);
     setError(null);
+    setErrorKind(null);
     setZeroResultWarning(null);
 
-    const endpoint = tab === 'classes' ? '/api/extract-timetable' : '/api/extract';
-
     try {
-      let response: Response;
-      try {
-        response = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: JSON.stringify({
-            tab,
-            fileBase64: dataUrl,
-            mimeType,
-            fileName,
-          }),
-        });
-      } catch (fetchNetworkErr: any) {
-        console.error('[Upload Network Error]:', fetchNetworkErr);
-
-        if (typeof navigator !== 'undefined' && !navigator.onLine) {
-          throw new Error('Your browser is offline. Please check your internet connection.');
-        }
-
-        // Ping /api/health to diagnose whether server is alive
-        let serverReachable = false;
-        try {
-          const healthRes = await fetch('/api/health', { signal: AbortSignal.timeout(3000) });
-          serverReachable = healthRes.ok;
-        } catch {
-          serverReachable = false;
-        }
-
-        if (!serverReachable) {
-          throw new Error(
-            'Backend server is unreachable (Failed to connect to /api/health). Please verify the server is running with "npm run dev".'
-          );
-        } else {
-          throw new Error(
-            `Connection to ${endpoint} was aborted or timed out. Please try again with a clearer or smaller photo.`
-          );
-        }
-      }
-
-      // Handle non-OK HTTP status codes
-      if (!response.ok) {
-        let errorMsg = '';
-        try {
-          const errJson = await response.json();
-          errorMsg = errJson.error || errJson.message;
-        } catch {
-          errorMsg = response.statusText;
-        }
-
-        if (response.status === 404) {
-          throw new Error(`API endpoint ${endpoint} was not found on this server (HTTP 404).`);
-        } else if (response.status === 413) {
-          throw new Error('File payload is too large for the server (HTTP 413). Please upload a smaller image or compressed PDF.');
-        } else if (response.status === 401 || response.status === 403) {
-          throw new Error(`Authentication Error (HTTP ${response.status}): GEMINI_API_KEY is missing or invalid in server environment.`);
-        } else if (response.status === 504 || response.status === 502) {
-          throw new Error(errorMsg || `Gateway Timeout (HTTP ${response.status}): The Vision AI provider took too long. Please retry.`);
-        } else {
-          throw new Error(errorMsg || `Server returned HTTP ${response.status}: ${response.statusText}`);
-        }
-      }
-
-      const resData = await response.json();
-
-      if (!resData.success) {
-        throw new Error(resData.error || "Couldn't read this document. Try a clearer photo.");
-      }
-
-      const receivedClasses = resData.classes || (tab === 'classes' ? resData.items : null);
-      const receivedItems = receivedClasses || resData.items || [];
+      const receivedItems = await extractItems(tab, selectedFile);
+      getAiUsageToday().then(setAiUsage).catch(() => {});
 
       if (!receivedItems || receivedItems.length === 0) {
         setExtractedItems([]);
         setZeroResultWarning(
-          resData.message || "Couldn't find a timetable in this file. Try a clearer or cropped photo, or add classes manually below."
+          "Couldn't detect items in this file. Try a clearer or cropped photo, or add entries manually below."
         );
         return;
       }
 
-      // Check for duplicates
       const flags = receivedItems.map((item: any) => checkIsDuplicate(item, existingItems, tab));
       setDuplicateFlags(flags);
       setExtractedItems(receivedItems);
-    } catch (err: any) {
-      setError(err?.message || "Couldn't read this. Please try a clearer photo or document.");
+    } catch (err: unknown) {
+      getAiUsageToday().then(setAiUsage).catch(() => {});
+
+      if (err instanceof AiServiceError) {
+        // Offline regex fallback for DOCX task lists when quota/offline hits
+        if (
+          tab === 'tasks' &&
+          isDocx &&
+          (err.code === 'QUOTA_EXCEEDED' || err.code === 'DAILY_CAP' || err.code === 'OFFLINE')
+        ) {
+          try {
+            const docText = await extractTextFromDocxFile(selectedFile);
+            const fallbackTasks = docText
+              .split(/\r?\n/)
+              .map((line) => line.trim())
+              .filter((line) => line.length > 2)
+              .slice(0, 25)
+              .map((line) => {
+                const parsed = parseNaturalLanguageTask(line);
+                const d = parsed.dueAt ? new Date(parsed.dueAt) : null;
+                return {
+                  title: parsed.cleanTitle || line,
+                  priority: parsed.priority,
+                  dueDate: d ? d.toISOString().split('T')[0] : '',
+                  dueTime:
+                    d && parsed.hasTime
+                      ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+                      : '',
+                  tags: parsed.tags.length > 0 ? parsed.tags : ['offline'],
+                };
+              });
+
+            if (fallbackTasks.length > 0) {
+              setExtractedItems(fallbackTasks);
+              setDuplicateFlags(fallbackTasks.map((item) => checkIsDuplicate(item, existingItems, tab)));
+              useAppStore
+                .getState()
+                .showToast(
+                  err.code === 'OFFLINE'
+                    ? 'Offline: parsed tasks locally with regex'
+                    : 'Free AI limit reached — parsed tasks offline instead'
+                );
+              return;
+            }
+          } catch {
+            // Fall through to standard error UI
+          }
+        }
+
+        if (err.code === 'OFFLINE') {
+          setErrorKind('offline');
+          setError('AI needs internet. Connect to the internet or add items manually below.');
+        } else if (err.code === 'QUOTA_EXCEEDED' || err.code === 'DAILY_CAP') {
+          setErrorKind('quota');
+          setError('Free AI limit reached, try again later');
+        } else {
+          setErrorKind('failed');
+          setError(err.message);
+        }
+      } else {
+        setErrorKind('failed');
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Couldn't read this document. Please try a clearer photo or add items manually."
+        );
+      }
     } finally {
       setIsLoading(false);
     }
@@ -465,20 +519,20 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
     try {
       if (tab === 'classes') {
-        const existingCourses = await db.courses.toArray();
-        for (const item of extractedItems) {
+        const courses: Course[] = [];
+        const slots: ClassSlot[] = [];
+        const courseMap = new Map<string, Course>();
+
+        for (let idx = 0; idx < extractedItems.length; idx++) {
+          const item = extractedItems[idx];
           const rawSub = (item.subject || item.courseName || item.courseCode || 'CLASS').trim();
           const codeMatch = rawSub.match(/^[A-Za-z]{2,5}\s?\d{2,4}/);
           const code = codeMatch ? codeMatch[0].toUpperCase() : rawSub.substring(0, 10).toUpperCase();
+          const courseKey = code.toLowerCase();
 
-          let course = existingCourses.find(
-            (c) =>
-              c.code?.toUpperCase() === code ||
-              c.name?.toLowerCase() === rawSub.toLowerCase()
-          );
-
+          let course = courseMap.get(courseKey);
           if (!course) {
-            const courseId = `course_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+            const courseId = `course_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 6)}`;
             course = {
               id: courseId,
               code,
@@ -488,22 +542,30 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               room: item.room || undefined,
               requiredAttendancePct: 75,
             };
-            await db.courses.put(course);
-            existingCourses.push(course);
+            courseMap.set(courseKey, course);
+            courses.push(course);
           }
 
           const weekday = dayToWeekdayNumber(item.day || item.dayOfWeek);
-          const slotId = `slot_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-          await db.classSlots.add({
+          const slotId = `slot_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 6)}`;
+          slots.push({
             id: slotId,
             courseId: course.id,
             weekday,
             startMin: parseTimeToMinutes(item.startTime || '09:00'),
             endMin: parseTimeToMinutes(item.endTime || '10:00'),
             room: item.room || course.room,
-            type: 'lecture',
+            type: item.type === 'lab' || item.type === 'tutorial' ? item.type : 'lecture',
           });
         }
+
+        // Persist immediately using timetableStorage module (replaces old timetable cleanly)
+        await saveTimetable({
+          courses,
+          slots,
+          lastUpdated: Date.now(),
+        });
+        useAppStore.getState().showToast('Timetable saved');
       } else if (tab === 'deadlines') {
         const courses = await db.courses.toArray();
         for (const item of extractedItems) {
@@ -641,7 +703,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.96 }}
-          className="relative z-10 w-full max-w-2xl bg-surface border border-border rounded-3xl p-6 shadow-2xl overflow-hidden my-8 max-h-[90vh] flex flex-col"
+          className="relative z-10 w-full max-w-2xl bg-[#0b1028]/95 border border-white/20 rounded-3xl p-6 shadow-2xl overflow-hidden my-8 max-h-[90vh] flex flex-col backdrop-blur-2xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between pb-4 border-b border-border/50 shrink-0">
@@ -654,18 +716,26 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   Upload & Auto-fill {tabTitle}
                 </h3>
                 <p className="text-xs text-text-muted">
-                  Timetable photos, PDFs, DOCX & screenshots auto-extracted with Vision AI
+                  Photos, PDFs, DOCX & JSON backups extracted on-device with Gemini AI
                 </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-full text-text-muted hover:text-text hover:bg-raised-surface transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-2">
+              {aiUsage && (
+                <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/25 text-primary">
+                  <Sparkles className="w-3 h-3" />
+                  {aiUsage.remaining}/{aiUsage.cap} AI calls left today
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-full text-text-muted hover:text-text hover:bg-raised-surface transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {/* Body */}
@@ -687,7 +757,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/png,image/jpeg,image/webp,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  accept="image/png,image/jpeg,image/webp,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.json,application/json"
                   className="hidden"
                   onChange={handleFileChange}
                 />
@@ -701,7 +771,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                     Drop document or click to browse
                   </p>
                   <p className="text-xs text-text-muted mt-1">
-                    Accepts photos, screenshots, camera captures, PDFs & DOCX (up to 10 MB)
+                    Accepts photos, PDFs, DOCX & JSON timetable backups (up to 10 MB)
                   </p>
                 </div>
 
@@ -721,6 +791,9 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface border border-border/50 text-text-muted">
                     DOCX
                   </span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface border border-border/50 text-primary font-bold">
+                    JSON
+                  </span>
                 </div>
               </div>
             )}
@@ -733,9 +806,9 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   <Sparkles className="w-5 h-5 text-primary absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-pulse" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-text">Analyzing document with Vision AI...</p>
+                  <p className="text-sm font-semibold text-text">Analyzing document with Gemini AI...</p>
                   <p className="text-xs text-text-muted mt-1">
-                    Resolving grid periods, merged blocks, subjects, rooms and times...
+                    Extracting structured {tabTitle.toLowerCase()} directly via Firebase AI Logic...
                   </p>
                 </div>
               </div>
@@ -777,23 +850,51 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               </div>
             )}
 
-            {/* ERROR STATE */}
+            {/* OFFLINE / ERROR STATE */}
             {error && (
-              <div className="p-4 rounded-2xl bg-danger/10 border border-danger/30 text-danger flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+              <div
+                className={`p-4 rounded-2xl border flex items-start gap-3 ${
+                  errorKind === 'offline'
+                    ? 'bg-warning/10 border-warning/30 text-warning'
+                    : 'bg-danger/10 border-danger/30 text-danger'
+                }`}
+              >
+                {errorKind === 'offline' ? (
+                  <WifiOff className="w-5 h-5 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+                )}
                 <div className="flex-1">
+                  {errorKind === 'offline' && (
+                    <p className="text-xs font-bold mb-0.5">AI needs internet</p>
+                  )}
                   <p className="text-xs font-semibold">{error}</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError(null);
-                      fileInputRef.current?.click();
-                    }}
-                    className="mt-2 text-xs font-semibold text-text bg-raised-surface hover:bg-surface border border-border px-3 py-1 rounded-xl inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5 text-primary" />
-                    Try another photo or document
-                  </button>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setErrorKind(null);
+                        fileInputRef.current?.click();
+                      }}
+                      className="text-xs font-semibold text-text bg-raised-surface hover:bg-surface border border-border px-3 py-1 rounded-xl inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-primary" />
+                      Try another file
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setErrorKind(null);
+                        handleAddItem();
+                      }}
+                      className="text-xs font-semibold text-background bg-primary hover:bg-primary-hover px-3 py-1 rounded-xl inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Manually
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -804,7 +905,15 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 <div className="flex items-center justify-between pb-1">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-mono font-bold uppercase tracking-wider text-primary px-2.5 py-0.5 rounded-md bg-primary/10 border border-primary/20">
-                      {extractedItems.length} {extractedItems.length === 1 ? 'Class' : 'Classes'} Extracted
+                      {extractedItems.length}{' '}
+                      {tab === 'classes'
+                        ? extractedItems.length === 1
+                          ? 'Class'
+                          : 'Classes'
+                        : extractedItems.length === 1
+                        ? 'Item'
+                        : 'Items'}{' '}
+                      Extracted
                     </span>
                     <span className="text-xs text-text-muted">
                       Review, adjust, or add entries before saving

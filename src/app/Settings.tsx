@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import {
   DollarSign,
   Calendar,
@@ -14,11 +15,33 @@ import {
   Check,
   ChevronRight,
   Shield,
+  Sparkles,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { useModuleStore } from '../store/useModuleStore';
 import { exportExpensesCSV, downloadFile, exportJSON } from '../lib/export';
-import { clearAllData, getCategories, upsertCategory } from '../db';
+import {
+  clearAllData,
+  getCategories,
+  upsertCategory,
+  getAiEnabled,
+  setAiEnabled,
+  getAiFeatureEnabled,
+  setAiFeatureEnabled,
+  getAiDailyCap,
+  setAiDailyCap,
+  getAiUsageToday,
+  type AiUsageStatus,
+  type AiFeatureKey,
+} from '../db';
+import {
+  flushSyncQueue,
+  linkOrSignInWithGoogle,
+  pullFromCloud,
+  signOutFromSync,
+  subscribeSyncStatus,
+  type SyncStatus,
+} from '../lib/sync/firestoreSync';
 import { seedDemoData } from '../db/seed';
 
 export const Settings: React.FC = () => {
@@ -33,6 +56,7 @@ export const Settings: React.FC = () => {
   const expenses = useAppStore(state => state.expenses);
   const categories = useAppStore(state => state.categories);
   const refreshAll = useAppStore(state => state.refreshAll);
+  const loadInitialData = useAppStore(state => state.loadInitialData);
   const moduleSettings = useModuleStore(state => state.settings);
   const toggleModule = useModuleStore(state => state.toggleModule);
   const enableAllModules = useModuleStore(state => state.enableAllModules);
@@ -41,7 +65,138 @@ export const Settings: React.FC = () => {
   const [budgetRupees, setBudgetRupees] = useState((budgetPaise / 100).toString());
   const [cycleDay, setCycleDay] = useState(cycleStartDay.toString());
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
-  const [isSyncInfoOpen, setIsSyncInfoOpen] = useState(false);
+  const [isRestoreConfirmOpen, setIsRestoreConfirmOpen] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
+  const [isSyncBusy, setIsSyncBusy] = useState(false);
+  const [aiMasterEnabled, setAiMasterEnabled] = useState(true);
+  const [nlExpenseEnabled, setNlExpenseEnabled] = useState(true);
+  const [moneyCoachEnabled, setMoneyCoachEnabled] = useState(true);
+  const [bunkAdvisorEnabled, setBunkAdvisorEnabled] = useState(true);
+  const [aiCapInput, setAiCapInput] = useState('20');
+  const [aiUsage, setAiUsage] = useState<AiUsageStatus | null>(null);
+
+  useEffect(() => {
+    const unsubSync = subscribeSyncStatus(setSyncStatus);
+    const loadAiConfig = async () => {
+      const [enabled, nlEnabled, coachEnabled, bunkEnabled, cap, usage] = await Promise.all([
+        getAiEnabled(),
+        getAiFeatureEnabled('nlExpense'),
+        getAiFeatureEnabled('moneyCoach'),
+        getAiFeatureEnabled('bunkAdvisor'),
+        getAiDailyCap(),
+        getAiUsageToday(),
+      ]);
+      setAiMasterEnabled(enabled);
+      setNlExpenseEnabled(nlEnabled);
+      setMoneyCoachEnabled(coachEnabled);
+      setBunkAdvisorEnabled(bunkEnabled);
+      setAiCapInput(String(cap));
+      setAiUsage(usage);
+    };
+    loadAiConfig();
+    return () => unsubSync();
+  }, []);
+
+  const handleToggleCloudSync = async () => {
+    setIsSyncBusy(true);
+    try {
+      await updateSettings({ syncEnabled: !syncEnabled });
+      showToast(!syncEnabled ? 'Firebase Cloud Sync enabled' : 'Cloud Sync turned off');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to enable Cloud Sync');
+    } finally {
+      setIsSyncBusy(false);
+    }
+  };
+
+  const handleLinkGoogle = async () => {
+    setIsSyncBusy(true);
+    try {
+      const { user, switchedAccount } = await linkOrSignInWithGoogle();
+      if (!syncEnabled) {
+        await updateSettings({ syncEnabled: true });
+      }
+      if (switchedAccount) {
+        showToast(`Signed into ${user.email || 'Google'} — tap "Restore from cloud" to pull data`);
+      } else {
+        showToast(`Linked Google account: ${user.email || 'Connected'}`);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Google sign-in failed');
+    } finally {
+      setIsSyncBusy(false);
+    }
+  };
+
+  const handleSyncNow = async () => {
+    setIsSyncBusy(true);
+    try {
+      await flushSyncQueue();
+      await pullFromCloud({ forceFullRestore: false });
+      await loadInitialData();
+      showToast('Cloud sync complete');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Sync failed');
+    } finally {
+      setIsSyncBusy(false);
+    }
+  };
+
+  const handleRestoreFromCloud = async () => {
+    setIsSyncBusy(true);
+    try {
+      const summary = await pullFromCloud({ forceFullRestore: true });
+      await loadInitialData();
+      setIsRestoreConfirmOpen(false);
+      showToast(`Restored ${summary.restoredCount} items from cloud`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Restore from cloud failed');
+    } finally {
+      setIsSyncBusy(false);
+    }
+  };
+
+  const handleSignOutCloud = async () => {
+    setIsSyncBusy(true);
+    try {
+      await signOutFromSync();
+      if (syncEnabled) {
+        await updateSettings({ syncEnabled: false });
+      }
+      showToast('Signed out (all local data kept on device)');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Sign-out failed');
+    } finally {
+      setIsSyncBusy(false);
+    }
+  };
+
+  const handleToggleAiMaster = async () => {
+    const next = !aiMasterEnabled;
+    setAiMasterEnabled(next);
+    await setAiEnabled(next);
+    showToast(next ? 'Gemini AI features enabled' : 'All AI features turned off');
+  };
+
+  const handleToggleAiFeature = async (feature: AiFeatureKey, current: boolean, setter: (v: boolean) => void, label: string) => {
+    const next = !current;
+    setter(next);
+    await setAiFeatureEnabled(feature, next);
+    showToast(`${label} ${next ? 'enabled' : 'disabled'}`);
+  };
+
+  const handleSaveAiCap = async () => {
+    const num = parseInt(aiCapInput, 10);
+    if (!isNaN(num) && num >= 1 && num <= 200) {
+      await setAiDailyCap(num);
+      const usage = await getAiUsageToday();
+      setAiUsage(usage);
+      setAiCapInput(String(usage.cap));
+      showToast(`Daily AI limit set to ${usage.cap} calls/day`);
+    } else {
+      showToast('Daily AI cap must be between 1 and 200');
+    }
+  };
 
   // Save budget
   const handleSaveBudget = async () => {
@@ -272,6 +427,26 @@ export const Settings: React.FC = () => {
             />
           </button>
         </div>
+
+        {/* Lodestone Ferrofluid Switch & Mesh Flow Showcase */}
+        <div className="pt-2 border-t border-[var(--color-border-sm)] flex items-center justify-between">
+          <div>
+            <span className="text-xs font-semibold text-[var(--color-text)] flex items-center gap-1.5">
+              <span>Ferrofluid Switch (Lodestone)</span>
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-purple-500/20 text-purple-400 font-bold">LABS</span>
+            </span>
+            <span className="text-[11px] text-[var(--color-muted)]">
+              Tactile GSAP magnetic switch & singularity mesh
+            </span>
+          </div>
+          <Link
+            to="/ferro"
+            className="px-3 py-1.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 text-xs font-semibold flex items-center gap-1 transition-all"
+          >
+            <span>Open Labs</span>
+            <ChevronRight size={14} />
+          </Link>
+        </div>
       </div>
 
       {/* 3. Data & Backups (Local-First Offline) */}
@@ -311,17 +486,24 @@ export const Settings: React.FC = () => {
         </label>
       </div>
 
-      {/* 4. Optional Cloud Sync (Supabase) */}
-      <div className="glass-card p-5 rounded-3xl border border-[var(--color-border)] bg-[var(--color-surface)] flex flex-col gap-3">
+      {/* 4. Optional Cloud Sync (Firebase Anonymous Auth + Google Link) */}
+      <div className="glass-card p-5 rounded-3xl border border-[var(--color-border)] bg-[var(--color-surface)] flex flex-col gap-3.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Cloud size={16} className="text-[var(--color-info)]" />
-            <h2 className="text-sm font-bold text-[var(--color-text)]">Cloud Sync (Supabase)</h2>
+            <div>
+              <h2 className="text-sm font-bold text-[var(--color-text)]">Cloud Sync (Firebase)</h2>
+              <p className="text-[11px] text-[var(--color-muted)]">
+                Off by default · Zero-login works locally
+              </p>
+            </div>
           </div>
           <button
             type="button"
-            onClick={() => updateSettings({ syncEnabled: !syncEnabled })}
-            className={`w-11 h-6 rounded-full transition-colors relative p-0.5 ${
+            disabled={isSyncBusy}
+            onClick={handleToggleCloudSync}
+            aria-label="Toggle Firebase Cloud Sync"
+            className={`w-11 h-6 rounded-full transition-colors relative p-0.5 disabled:opacity-60 ${
               syncEnabled ? 'bg-[var(--color-safe)]' : 'bg-[var(--color-raised)]'
             }`}
           >
@@ -333,44 +515,220 @@ export const Settings: React.FC = () => {
           </button>
         </div>
 
-        <p className="text-xs text-[var(--color-muted)]">
-          {syncEnabled
-            ? 'Cloud sync is active (last-write-wins). Background sync pushes changes when online.'
-            : 'Optional cloud sync is currently OFF. The app works 100% offline with IndexedDB.'}
-        </p>
+        {/* Sync Status Row */}
+        <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-[var(--color-raised)] border border-[var(--color-border-sm)]">
+          <div className="min-w-0">
+            <span className="text-xs font-semibold text-[var(--color-text)] block">Sync status</span>
+            <span className="text-[11px] text-[var(--color-muted)] block truncate">
+              {!syncStatus?.configured
+                ? 'Add VITE_FIREBASE_* keys to .env to enable cloud sync'
+                : syncStatus.state === 'off'
+                ? 'Off (100% local IndexedDB)'
+                : syncStatus.state === 'syncing'
+                ? 'Syncing delta changes...'
+                : syncStatus.state === 'offline'
+                ? `Offline · ${syncStatus.pendingCount} change(s) queued`
+                : syncStatus.state === 'error'
+                ? syncStatus.lastError || 'Sync error — retry queued'
+                : syncStatus.pendingCount > 0
+                ? `${syncStatus.pendingCount} delta(s) pending`
+                : syncStatus.lastSyncedAt
+                ? `Synced · ${new Date(syncStatus.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                : 'Synced (last-write-wins)'}
+            </span>
+          </div>
 
+          <div className="flex items-center gap-2 shrink-0">
+            <span
+              className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase ${
+                syncStatus?.state === 'idle' && syncEnabled
+                  ? 'bg-[rgba(61,220,151,0.15)] text-[var(--color-safe)]'
+                  : syncStatus?.state === 'syncing'
+                  ? 'bg-[rgba(106,169,255,0.15)] text-[var(--color-info)]'
+                  : syncStatus?.state === 'offline'
+                  ? 'bg-[rgba(255,200,87,0.15)] text-[var(--color-watch)]'
+                  : syncStatus?.state === 'error'
+                  ? 'bg-[rgba(255,93,93,0.15)] text-[var(--color-danger)]'
+                  : 'bg-[var(--color-surface)] text-[var(--color-muted)]'
+              }`}
+            >
+              {syncStatus?.state || 'off'}
+            </span>
+            {syncEnabled && (
+              <button
+                type="button"
+                disabled={isSyncBusy}
+                onClick={handleSyncNow}
+                className="px-2.5 py-1 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] text-[11px] font-semibold text-[var(--color-text)] hover:border-[var(--color-primary)] disabled:opacity-50"
+              >
+                Sync Now
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Auth & Google Link Row */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="min-w-0">
+            <span className="text-xs font-semibold text-[var(--color-text)] block">
+              {syncStatus?.uid
+                ? syncStatus.isAnonymous
+                  ? 'Anonymous Cloud Session'
+                  : `Google: ${syncStatus.email || syncStatus.displayName || 'Linked'}`
+                : 'No Cloud Account'}
+            </span>
+            <span className="text-[10px] font-mono text-[var(--color-muted)] block truncate">
+              {syncStatus?.uid
+                ? `UID: ${syncStatus.uid.slice(0, 12)}... · Attachment blobs stay local`
+                : 'Enable sync for Anonymous Auth, or link Google for cross-device restore'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {(!syncStatus?.uid || syncStatus.isAnonymous) && (
+              <button
+                type="button"
+                disabled={isSyncBusy || !syncStatus?.configured}
+                onClick={handleLinkGoogle}
+                className="px-3 py-1.5 rounded-xl bg-[rgba(106,169,255,0.15)] border border-[rgba(106,169,255,0.35)] text-[var(--color-info)] text-xs font-semibold hover:bg-[rgba(106,169,255,0.25)] disabled:opacity-50 transition-all"
+              >
+                {syncStatus?.uid ? 'Link Google Account' : 'Sign in with Google'}
+              </button>
+            )}
+            {syncStatus?.uid && (
+              <button
+                type="button"
+                disabled={isSyncBusy}
+                onClick={handleSignOutCloud}
+                className="px-2.5 py-1.5 rounded-xl bg-[var(--color-raised)] border border-[var(--color-border)] text-[11px] font-semibold text-[var(--color-muted)] hover:text-[var(--color-text)] disabled:opacity-50"
+              >
+                Sign out
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Restore from Cloud Flow */}
         <button
           type="button"
-          onClick={() => setIsSyncInfoOpen(!isSyncInfoOpen)}
-          className="text-xs text-[var(--color-info)] hover:underline flex items-center gap-1 text-left"
+          disabled={isSyncBusy || !syncStatus?.configured}
+          onClick={() => setIsRestoreConfirmOpen(true)}
+          className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[var(--color-raised)] text-xs font-semibold text-[var(--color-text)] border border-[var(--color-border)] hover:border-[var(--color-info)] disabled:opacity-50 active:scale-95 transition-all"
         >
-          <span>View Supabase setup & SQL schema</span>
-          <ChevronRight size={14} />
+          <Download size={14} className="text-[var(--color-info)]" />
+          <span>Restore from cloud</span>
         </button>
+      </div>
 
-        {isSyncInfoOpen && (
-          <div className="p-3 rounded-2xl bg-[var(--color-raised)] text-xs text-[var(--color-muted)] font-mono leading-relaxed overflow-x-auto border border-[var(--color-border-sm)]">
-            <p className="text-[var(--color-text)] font-sans font-semibold mb-1">
-              Supabase Row-Level Security (RLS) Schema:
-            </p>
-            <pre className="text-[11px]">
-{`-- Run in Supabase SQL editor:
-create table expenses (
-  id uuid primary key,
-  user_id uuid references auth.users not null,
-  amount_paise bigint not null,
-  category_id text not null,
-  note text,
-  created_at timestamptz not null,
-  updated_at timestamptz not null,
-  deleted_at timestamptz
-);
-alter table expenses enable row level security;
-create policy "Users own expenses"
-  on expenses for all using (auth.uid() = user_id);`}
-            </pre>
+      {/* 4.5 Gemini AI & Free-Tier Guard */}
+      <div className="glass-card p-5 rounded-3xl border border-[var(--color-border)] bg-[var(--color-surface)] flex flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Sparkles size={16} className="text-[var(--color-primary)]" />
+            <div>
+              <h2 className="text-sm font-bold text-[var(--color-text)]">Gemini AI (Free Tier)</h2>
+              <p className="text-[11px] text-[var(--color-muted)]">
+                On-demand Firebase AI Logic with local caching &amp; daily cap
+              </p>
+            </div>
           </div>
-        )}
+          <button
+            type="button"
+            onClick={handleToggleAiMaster}
+            aria-label="Toggle all AI features"
+            className={`w-11 h-6 rounded-full transition-colors relative p-0.5 ${
+              aiMasterEnabled ? 'bg-[var(--color-primary)]' : 'bg-[var(--color-raised)]'
+            }`}
+          >
+            <div
+              className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                aiMasterEnabled ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between px-3 py-2.5 rounded-2xl bg-[var(--color-raised)] border border-[var(--color-border-sm)]">
+          <span className="text-xs text-[var(--color-muted)]">AI calls left today</span>
+          <span className="font-mono text-xs font-bold text-[var(--color-primary)] tabular-nums">
+            {aiUsage ? `${aiUsage.remaining} / ${aiUsage.cap}` : '20 / 20'}
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs text-[var(--color-muted)]">
+            Daily AI Call Cap (1–200)
+          </label>
+          <div className="flex gap-2">
+            <input
+              type="number"
+              min={1}
+              max={200}
+              value={aiCapInput}
+              onChange={(e) => setAiCapInput(e.target.value)}
+              className="flex-1 px-3 py-2 rounded-xl bg-[var(--color-raised)] border border-[var(--color-border)] text-sm font-mono font-bold text-[var(--color-text)] outline-none focus:border-[var(--color-primary)]"
+            />
+            <button
+              type="button"
+              onClick={handleSaveAiCap}
+              className="px-4 py-2 rounded-xl bg-[var(--color-primary)] text-black text-xs font-bold"
+            >
+              Save Cap
+            </button>
+          </div>
+        </div>
+
+        {/* Individual AI Feature Toggles */}
+        <div className={`pt-2 border-t border-[var(--color-border-sm)] flex flex-col gap-2.5 ${!aiMasterEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
+          {[
+            {
+              key: 'nlExpense' as AiFeatureKey,
+              label: 'Natural-Language Expense Quick-Add',
+              desc: 'Smart expense parsing inside Quick Add Sheet (with offline regex fallback)',
+              enabled: nlExpenseEnabled,
+              setter: setNlExpenseEnabled,
+            },
+            {
+              key: 'moneyCoach' as AiFeatureKey,
+              label: 'Weekly Money Coach (Insights)',
+              desc: 'On-demand 7-day spending diagnosis and savings tips',
+              enabled: moneyCoachEnabled,
+              setter: setMoneyCoachEnabled,
+            },
+            {
+              key: 'bunkAdvisor' as AiFeatureKey,
+              label: 'Bunk Advisor (Today Dashboard)',
+              desc: 'On-demand class attendance & deadline safety advice',
+              enabled: bunkAdvisorEnabled,
+              setter: setBunkAdvisorEnabled,
+            },
+          ].map((feat) => (
+            <div key={feat.key} className="flex items-center justify-between gap-3">
+              <div>
+                <span className="text-xs font-semibold text-[var(--color-text)] block">
+                  {feat.label}
+                </span>
+                <span className="text-[11px] text-[var(--color-muted)]">
+                  {feat.desc}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleToggleAiFeature(feat.key, feat.enabled, feat.setter, feat.label)}
+                aria-label={`Toggle ${feat.label}`}
+                className={`w-11 h-6 rounded-full transition-colors relative p-0.5 shrink-0 ${
+                  feat.enabled ? 'bg-[var(--color-primary)]' : 'bg-[var(--color-raised)]'
+                }`}
+              >
+                <div
+                  className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                    feat.enabled ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* 5. Hostel Life OS Modules */}
@@ -465,6 +823,39 @@ create policy "Users own expenses"
           </button>
         </div>
       </div>
+
+      {/* Restore from Cloud Confirmation Modal */}
+      {isRestoreConfirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm p-5 rounded-3xl bg-[var(--color-surface)] border border-[var(--color-info)] shadow-2xl flex flex-col gap-3">
+            <h3 className="text-base font-bold text-[var(--color-text)] flex items-center gap-2">
+              <Cloud size={18} className="text-[var(--color-info)]" />
+              <span>Restore from cloud?</span>
+            </h3>
+            <p className="text-xs text-[var(--color-muted)] leading-relaxed">
+              This pulls all synced tables from Firestore (<code className="font-mono">users/{'{uid}'}/...</code>) and merges them using last-write-wins (<code className="font-mono">updatedAt</code>). Newer local records and local attachment files stay preserved.
+            </p>
+            <div className="flex gap-2 mt-2">
+              <button
+                type="button"
+                disabled={isSyncBusy}
+                onClick={() => setIsRestoreConfirmOpen(false)}
+                className="flex-1 py-2 rounded-xl text-xs font-semibold bg-[var(--color-raised)] text-[var(--color-muted)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSyncBusy}
+                onClick={handleRestoreFromCloud}
+                className="flex-1 py-2 rounded-xl text-xs font-semibold bg-[var(--color-info)] text-black disabled:opacity-60"
+              >
+                {isSyncBusy ? 'Restoring...' : 'Restore Now'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Reset Confirmation Modal */}
       {isResetConfirmOpen && (

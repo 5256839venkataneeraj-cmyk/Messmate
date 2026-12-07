@@ -2,34 +2,6 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-function extractApiPlugin() {
-  const handler = async (req: any, res: any, next: any) => {
-    const url = req.url || '';
-    if (url.startsWith('/api/') || url === '/api') {
-      try {
-        const { handleExtractRequest } = await import('./src/server/extractHandler.js');
-        await handleExtractRequest(req, res);
-      } catch (err: any) {
-        res.statusCode = 500;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ error: 'Server handler error: ' + err?.message }));
-      }
-      return;
-    }
-    next();
-  };
-
-  return {
-    name: 'extract-api-plugin',
-    configureServer(server: any) {
-      server.middlewares.use(handler);
-    },
-    configurePreviewServer(server: any) {
-      server.middlewares.use(handler);
-    },
-  };
-}
-
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -38,7 +10,6 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
-      extractApiPlugin(),
       VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icons/*.png'],
@@ -120,6 +91,7 @@ export default defineConfig(({ mode }) => {
       output: {
         manualChunks: {
           vendor: ['react', 'react-dom', 'react-router-dom', 'zustand', 'dexie'],
+          firebase: ['firebase/app', 'firebase/app-check', 'firebase/ai', 'firebase/auth', 'firebase/firestore'],
           motion: ['framer-motion'],
           landing_heavy: ['gsap', 'three', 'lenis'],
         },

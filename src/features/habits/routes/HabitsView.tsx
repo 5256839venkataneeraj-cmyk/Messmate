@@ -11,7 +11,7 @@ import {
   X,
   UploadCloud,
 } from 'lucide-react';
-import { db } from '../../../db';
+import { db, getTodayDateISO } from '../../../db';
 import type { Habit, HabitLog, HabitKind } from '../../../db/schema';
 import { computeHabitStreaks } from '../lib/habitStreak';
 import { UploadModal } from '../../../components/upload/UploadModal';
@@ -24,9 +24,10 @@ export const HabitsView: React.FC = () => {
   const [newHabitName, setNewHabitName] = useState('');
   const [habitKind, setHabitKind] = useState<HabitKind>('check');
 
-  const todayISO = new Date().toISOString().split('T')[0];
+  const [todayISO, setTodayISO] = useState<string>(() => getTodayDateISO());
 
   const loadData = async () => {
+    setTodayISO(getTodayDateISO());
     try {
       const h = await db.habits.toArray();
       const l = await db.habitLogs.toArray();
@@ -39,6 +40,15 @@ export const HabitsView: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') loadData();
+    };
+    window.addEventListener('focus', loadData);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', loadData);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   const handleToggle = async (habit: Habit) => {
@@ -89,7 +99,7 @@ export const HabitsView: React.FC = () => {
   for (let i = 13; i >= 0; i--) {
     const d = new Date();
     d.setDate(d.getDate() - i);
-    last14Days.push(d.toISOString().split('T')[0]);
+    last14Days.push(getTodayDateISO(d));
   }
 
   return (

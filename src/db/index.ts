@@ -23,6 +23,9 @@ import type {
   Note,
   Setting,
   ModuleSettings,
+  AiCacheEntry,
+  AiUsageRecord,
+  SyncQueueItem,
 } from './schema';
 
 export class MessMateDB extends Dexie {
@@ -47,6 +50,13 @@ export class MessMateDB extends Dexie {
   habits!: Table<Habit, string>;
   habitLogs!: Table<HabitLog, string>;
   notes!: Table<Note, string>;
+
+  // AI cache & local daily quota counter
+  aiCache!: Table<AiCacheEntry, string>;
+  aiUsage!: Table<AiUsageRecord, string>;
+
+  // Offline cloud sync retry queue
+  syncQueue!: Table<SyncQueueItem, string>;
 
   constructor(databaseName = 'MessMateDB') {
     super(databaseName);
@@ -109,6 +119,57 @@ export class MessMateDB extends Dexie {
           value: JSON.stringify(defaultModuleSettings),
         });
       }
+    });
+
+    // Schema v3: Add AI response cache and daily usage counter tables
+    this.version(3).stores({
+      expenses:        '&id, categoryId, createdAt, deletedAt',
+      categories:      '&id, sortOrder, archived',
+      mealSlots:       '&id, weekday',
+      mealOverrides:   '&id, dateISO, slotName',
+      skippedMeals:    '&id, dateISO',
+      settings:        '&key',
+      tasks:           '&id, listId, status, dueAt, priority, createdAt, deletedAt',
+      taskLists:       '&id, sortOrder, archived',
+      courses:         '&id, code',
+      classSlots:      '&id, courseId, weekday',
+      classOverrides:  '&id, dateISO, slotId',
+      holidays:        '&id, startDateISO, endDateISO',
+      attendance:      '&id, dateISO, slotId',
+      semesters:       '&id, active',
+      assignments:     '&id, courseId, dueAt, status',
+      exams:           '&id, courseId, dateTime',
+      habits:          '&id, sortOrder, archived',
+      habitLogs:       '&id, habitId, dateISO',
+      notes:           '&id, pinned, inbox, createdAt, deletedAt',
+      aiCache:         '&hash, type, createdAt',
+      aiUsage:         '&dateISO',
+    });
+
+    // Schema v4: Add offline sync delta retry queue table
+    this.version(4).stores({
+      expenses:        '&id, categoryId, createdAt, deletedAt',
+      categories:      '&id, sortOrder, archived',
+      mealSlots:       '&id, weekday',
+      mealOverrides:   '&id, dateISO, slotName',
+      skippedMeals:    '&id, dateISO',
+      settings:        '&key',
+      tasks:           '&id, listId, status, dueAt, priority, createdAt, deletedAt',
+      taskLists:       '&id, sortOrder, archived',
+      courses:         '&id, code',
+      classSlots:      '&id, courseId, weekday',
+      classOverrides:  '&id, dateISO, slotId',
+      holidays:        '&id, startDateISO, endDateISO',
+      attendance:      '&id, dateISO, slotId',
+      semesters:       '&id, active',
+      assignments:     '&id, courseId, dueAt, status',
+      exams:           '&id, courseId, dateTime',
+      habits:          '&id, sortOrder, archived',
+      habitLogs:       '&id, habitId, dateISO',
+      notes:           '&id, pinned, inbox, createdAt, deletedAt',
+      aiCache:         '&hash, type, createdAt',
+      aiUsage:         '&dateISO',
+      syncQueue:       '&queueId, table, updatedAt',
     });
   }
 }
@@ -228,6 +289,9 @@ export async function clearAllData(): Promise<void> {
       db.habits,
       db.habitLogs,
       db.notes,
+      db.aiCache,
+      db.aiUsage,
+      db.syncQueue,
     ],
     async () => {
       await db.expenses.clear();
@@ -249,6 +313,128 @@ export async function clearAllData(): Promise<void> {
       await db.habits.clear();
       await db.habitLogs.clear();
       await db.notes.clear();
+      await db.aiCache.clear();
+      await db.aiUsage.clear();
+      await db.syncQueue.clear();
     }
   );
+}
+
+// ---- AI Settings, Usage Counter & Cache Helpers ----
+export const DEFAULT_AI_DAILY_CAP = 20;
+
+export function getTodayDateISO(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+let persistentStorageRequested = false;
+
+/**
+ * Ask the browser / WebView for persistent storage once so IndexedDB (Dexie)
+ * data isn't silently evicted under storage pressure between days.
+ */
+export async function initPersistentStorage(): Promise<boolean> {
+  if (persistentStorageRequested) return true;
+  persistentStorageRequested = true;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      return await navigator.storage.persist();
+    }
+  } catch {
+    // Non-fatal: some environments don't expose navigator.storage.persist
+  }
+  return false;
+}
+
+export async function getAiEnabled(): Promise<boolean> {
+  return getSetting<boolean>('aiEnabled', true);
+}
+
+export async function setAiEnabled(enabled: boolean): Promise<void> {
+  await setSetting('aiEnabled', enabled);
+}
+
+export type AiFeatureKey = 'nlExpense' | 'moneyCoach' | 'bunkAdvisor';
+
+export async function getAiFeatureEnabled(feature: AiFeatureKey): Promise<boolean> {
+  return getSetting<boolean>(`aiFeature_${feature}`, true);
+}
+
+export async function setAiFeatureEnabled(feature: AiFeatureKey, enabled: boolean): Promise<void> {
+  await setSetting(`aiFeature_${feature}`, enabled);
+}
+
+export async function getAiDailyCap(): Promise<number> {
+  const cap = await getSetting<number>('aiDailyCap', DEFAULT_AI_DAILY_CAP);
+  return Number.isFinite(cap) && cap >= 1 ? Math.floor(cap) : DEFAULT_AI_DAILY_CAP;
+}
+
+export async function setAiDailyCap(cap: number): Promise<void> {
+  const normalized = Math.max(1, Math.min(200, Math.floor(cap)));
+  await setSetting('aiDailyCap', normalized);
+}
+
+export interface AiUsageStatus {
+  dateISO: string;
+  used: number;
+  cap: number;
+  remaining: number;
+}
+
+export async function getAiUsageToday(): Promise<AiUsageStatus> {
+  const dateISO = getTodayDateISO();
+  const [record, cap] = await Promise.all([
+    db.aiUsage.get(dateISO),
+    getAiDailyCap(),
+  ]);
+  const used = record?.count ?? 0;
+  return {
+    dateISO,
+    used,
+    cap,
+    remaining: Math.max(0, cap - used),
+  };
+}
+
+export async function incrementAiUsage(): Promise<AiUsageStatus> {
+  const dateISO = getTodayDateISO();
+  const cap = await getAiDailyCap();
+  let nextCount = 1;
+  await db.transaction('rw', db.aiUsage, async () => {
+    const existing = await db.aiUsage.get(dateISO);
+    nextCount = (existing?.count ?? 0) + 1;
+    await db.aiUsage.put({
+      dateISO,
+      count: nextCount,
+      updatedAt: Date.now(),
+    });
+  });
+  return {
+    dateISO,
+    used: nextCount,
+    cap,
+    remaining: Math.max(0, cap - nextCount),
+  };
+}
+
+export async function getCachedAiResult<T>(hash: string): Promise<T | null> {
+  const entry = await db.aiCache.get(hash);
+  if (!entry) return null;
+  try {
+    return JSON.parse(entry.payloadJson) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function setCachedAiResult(hash: string, type: string, payload: unknown): Promise<void> {
+  await db.aiCache.put({
+    hash,
+    type,
+    payloadJson: JSON.stringify(payload),
+    createdAt: Date.now(),
+  });
 }

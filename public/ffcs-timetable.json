@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "type": "messmate_timetable",
+  "lastUpdated": 1796400807993,
+  "courses": [
+    { "id": "c_bamat205", "code": "BAMAT205", "name": "BAMAT205", "color": "#38BDF8", "room": "PRP112", "requiredAttendancePct": 75 },
+    { "id": "c_baphy105", "code": "BAPHY105", "name": "BAPHY105", "color": "#EC4899", "room": "PRPG10", "requiredAttendancePct": 75 },
+    { "id": "c_bacse104", "code": "BACSE104", "name": "BACSE104", "color": "#8B5CF6", "room": "PRPG06", "requiredAttendancePct": 75 },
+    { "id": "c_bacse106", "code": "BACSE106", "name": "BACSE106", "color": "#EAB308", "room": "PRPG03", "requiredAttendancePct": 75 },
+    { "id": "c_bacse105", "code": "BACSE105", "name": "BACSE105", "color": "#2DD4BF", "room": "PRP116", "requiredAttendancePct": 75 },
+    { "id": "c_bacse103", "code": "BACSE103", "name": "BACSE103", "color": "#EF4444", "room": "PRP117", "requiredAttendancePct": 75 }
+  ],
+  "slots": [
+    { "id": "mon_1", "courseId": "c_bamat205", "weekday": 1, "startMin": 480, "endMin": 530, "room": "PRP112", "type": "lecture" },
+    { "id": "mon_2", "courseId": "c_baphy105", "weekday": 1, "startMin": 540, "endMin": 590, "room": "PRPG10", "type": "lecture" },
+    { "id": "mon_3", "courseId": "c_bacse104", "weekday": 1, "startMin": 600, "endMin": 650, "room": "PRPG06", "type": "lecture" },
+    { "id": "mon_4", "courseId": "c_bacse106", "weekday": 1, "startMin": 660, "endMin": 710, "room": "PRPG03", "type": "lecture" },
+    { "id": "mon_5", "courseId": "c_bacse104", "weekday": 1, "startMin": 951, "endMin": 1050, "room": "PRP118 (L33+L34)", "type": "lab" },
+
+    { "id": "tue_1", "courseId": "c_bacse106", "weekday": 2, "startMin": 480, "endMin": 530, "room": "PRPG03", "type": "lecture" },
+    { "id": "tue_2", "courseId": "c_bacse105", "weekday": 2, "startMin": 600, "endMin": 650, "room": "PRP116", "type": "lecture" },
+    { "id": "tue_3", "courseId": "c_bacse103", "weekday": 2, "startMin": 660, "endMin": 710, "room": "PRP117", "type": "lecture" },
+    { "id": "tue_4", "courseId": "c_bamat205", "weekday": 2, "startMin": 720, "endMin": 770, "room": "PRP112", "type": "lecture" },
+    { "id": "tue_5", "courseId": "c_baphy105", "weekday": 2, "startMin": 840, "endMin": 940, "room": "PRPG17 (L37+L38)", "type": "lab" },
+    { "id": "tue_6", "courseId": "c_bacse103", "weekday": 2, "startMin": 951, "endMin": 1050, "room": "PRP117 (L39+L40)", "type": "lab" },
+    { "id": "tue_7", "courseId": "c_bacse105", "weekday": 2, "startMin": 1060, "endMin": 1160, "room": "PRP136 (L41+L42)", "type": "lab" },
+
+    { "id": "wed_1", "courseId": "c_bacse103", "weekday": 3, "startMin": 480, "endMin": 530, "room": "PRP117", "type": "lecture" },
+    { "id": "wed_2", "courseId": "c_bamat205", "weekday": 3, "startMin": 540, "endMin": 590, "room": "PRP112", "type": "lecture" },
+    { "id": "wed_3", "courseId": "c_baphy105", "weekday": 3, "startMin": 600, "endMin": 650, "room": "PRPG10", "type": "lecture" },
+
+    { "id": "thu_1", "courseId": "c_bacse104", "weekday": 4, "startMin": 480, "endMin": 530, "room": "PRPG06", "type": "lecture" },
+    { "id": "thu_2", "courseId": "c_bacse106", "weekday": 4, "startMin": 540, "endMin": 590, "room": "PRPG03", "type": "lecture" },
+    { "id": "thu_3", "courseId": "c_bacse105", "weekday": 4, "startMin": 660, "endMin": 710, "room": "PRP116", "type": "lecture" },
+    { "id": "thu_4", "courseId": "c_bacse104", "weekday": 4, "startMin": 840, "endMin": 940, "room": "PRP118 (L49+L50)", "type": "lab" },
+
+    { "id": "fri_1", "courseId": "c_bacse105", "weekday": 5, "startMin": 480, "endMin": 530, "room": "PRP116", "type": "lecture" },
+    { "id": "fri_2", "courseId": "c_bacse103", "weekday": 5, "startMin": 540, "endMin": 590, "room": "PRP117", "type": "lecture" },
+    { "id": "fri_3", "courseId": "c_bamat205", "weekday": 5, "startMin": 600, "endMin": 650, "room": "PRP112", "type": "lecture" },
+    { "id": "fri_4", "courseId": "c_baphy105", "weekday": 5, "startMin": 660, "endMin": 710, "room: "PRPG10", "type": "lecture" },
+    { "id": "fri_5", "courseId": "c_bacse106", "weekday": 5, "startMin": 951, "endMin": 1050, "room": "PRP136 (L57+L58)", "type": "lab" }
+  ]
+}

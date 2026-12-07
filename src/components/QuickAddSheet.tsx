@@ -17,7 +17,8 @@ import { Numpad } from './Numpad';
 import { CategoryIcon } from './CategoryIcon';
 import { parseInputToPaise } from '../lib/money';
 import { parseNaturalLanguageTask } from '../features/tasks/lib/taskParser';
-import { db } from '../db';
+import { parseNaturalLanguageExpense } from '../lib/ai/features';
+import { db, getAiEnabled, getAiFeatureEnabled } from '../db';
 import { format } from 'date-fns';
 
 type QuickMode = 'expense' | 'task' | 'note';
@@ -37,6 +38,13 @@ export const QuickAddSheet: React.FC = () => {
   const [taskInput, setTaskInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
 
+  // Phase 5.1: Natural-language AI expense quick-add
+  const [nlFeatureOn, setNlFeatureOn] = useState(false);
+  const [nlExpenseInput, setNlExpenseInput] = useState('');
+  const [nlParsing, setNlParsing] = useState(false);
+  const [nlHint, setNlHint] = useState<string | null>(null);
+  const [suggestedCatId, setSuggestedCatId] = useState<string | null>(null);
+
   // Live task parse
   const parsedTask = useMemo(() => {
     if (!taskInput.trim()) return null;
@@ -51,8 +59,48 @@ export const QuickAddSheet: React.FC = () => {
       setShowMore(false);
       setTaskInput('');
       setNoteInput('');
+      setNlExpenseInput('');
+      setNlParsing(false);
+      setNlHint(null);
+      setSuggestedCatId(null);
+
+      Promise.all([getAiEnabled(), getAiFeatureEnabled('nlExpense')])
+        .then(([master, feature]) => setNlFeatureOn(master && feature))
+        .catch(() => setNlFeatureOn(false));
     }
   }, [isOpen]);
+
+  const handleNlExpenseParse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nlExpenseInput.trim() || nlParsing) return;
+
+    setNlParsing(true);
+    setNlHint(null);
+    try {
+      const parsed = await parseNaturalLanguageExpense(nlExpenseInput, categories);
+      if (parsed.amountPaise > 0) {
+        const rupees = parsed.amountPaise / 100;
+        setAmountInput(Number.isInteger(rupees) ? String(rupees) : rupees.toFixed(2));
+      }
+      setNote(parsed.note);
+      setSuggestedCatId(parsed.categoryId);
+      setShowMore(true);
+
+      if (parsed.warning) {
+        setNlHint(parsed.warning);
+      } else if (parsed.source === 'cache') {
+        setNlHint('Matched from cache');
+      } else if (parsed.source === 'ai') {
+        setNlHint('Parsed with Gemini AI');
+      } else {
+        setNlHint('Parsed offline');
+      }
+    } catch (err) {
+      setNlHint(err instanceof Error ? err.message : 'Could not parse expense');
+    } finally {
+      setNlParsing(false);
+    }
+  };
 
   const handleCategoryTap = async (catId: string) => {
     const cat = categories.find((c) => c.id === catId);
@@ -169,6 +217,50 @@ export const QuickAddSheet: React.FC = () => {
             {/* EXPENSE MODE */}
             {mode === 'expense' && (
               <>
+                {nlFeatureOn && (
+                  <form onSubmit={handleNlExpenseParse} className="flex flex-col gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <Sparkles
+                          size={14}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-primary)] pointer-events-none"
+                        />
+                        <input
+                          type="text"
+                          value={nlExpenseInput}
+                          onChange={(e) => setNlExpenseInput(e.target.value)}
+                          placeholder="Smart add: e.g. chai and maggi 80"
+                          className="w-full pl-8 pr-3 py-2 rounded-xl bg-[var(--color-raised)] border border-[var(--color-border)] focus:border-[var(--color-primary)] text-xs text-[var(--color-text)] outline-none"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={!nlExpenseInput.trim() || nlParsing}
+                        className="px-3 py-2 rounded-xl bg-[rgba(255,176,32,0.18)] border border-[rgba(255,176,32,0.35)] text-[var(--color-primary)] text-xs font-bold disabled:opacity-50 hover:bg-[rgba(255,176,32,0.28)] transition-colors shrink-0"
+                      >
+                        {nlParsing ? 'Parsing...' : 'AI Parse'}
+                      </button>
+                    </div>
+
+                    {(nlHint || suggestedCatId) && (
+                      <div className="flex items-center justify-between gap-2 px-1 text-[11px]">
+                        <span className="text-[var(--color-muted)] truncate">
+                          {nlHint}
+                        </span>
+                        {suggestedCatId && amountInput && (
+                          <button
+                            type="button"
+                            onClick={() => handleCategoryTap(suggestedCatId)}
+                            className="px-2.5 py-1 rounded-lg bg-[var(--color-primary)] text-black font-bold text-[11px] shrink-0 active:scale-95 transition-transform"
+                          >
+                            Save ₹{amountInput} · {categories.find((c) => c.id === suggestedCatId)?.name || 'Category'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </form>
+                )}
+
                 {/* Big Amount Display */}
                 <div className="flex items-center justify-center py-2 px-4 rounded-2xl bg-[var(--color-raised)] border border-[var(--color-border-sm)]">
                   <span className="text-2xl font-bold font-mono text-[var(--color-muted)] mr-1">₹</span>

@@ -1,6 +1,7 @@
 /**
  * attendance.ts – Pure attendance and bunk calculator
  */
+import type { AttendanceRecord, ClassSlot } from '../../../db/schema';
 
 export interface AttendanceMetrics {
   totalConducted: number;  // present + absent (cancelled excluded)
@@ -89,5 +90,33 @@ export function calculateAttendance(
     mustAttend,
     statusText,
     isDanger,
+  };
+}
+
+/**
+ * Aggregate persisted attendance records for a single course across both
+ * slot-level records (e.g. `mon_1` from NowNextCard) and course-level records
+ * (e.g. `course_<id>` from Bunk Radar). Cancelled classes are excluded from totalHeld.
+ */
+export function aggregateCourseAttendance(
+  courseId: string,
+  slots: Pick<ClassSlot, 'id' | 'courseId'>[],
+  records: Pick<AttendanceRecord, 'slotId' | 'status'>[]
+): { present: number; absent: number; totalHeld: number } {
+  const courseSlotIds = new Set(slots.filter((s) => s.courseId === courseId).map((s) => s.id));
+  const fallbackCourseSlotId = `course_${courseId}`;
+
+  let present = 0;
+  let absent = 0;
+  for (const rec of records) {
+    if (rec.slotId !== fallbackCourseSlotId && !courseSlotIds.has(rec.slotId)) continue;
+    if (rec.status === 'present') present++;
+    else if (rec.status === 'absent') absent++;
+  }
+
+  return {
+    present,
+    absent,
+    totalHeld: present + absent,
   };
 }

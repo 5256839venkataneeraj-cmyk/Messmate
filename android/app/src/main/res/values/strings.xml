@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MessMate</string>
+    <string name="title_activity_main">MessMate</string>
+    <string name="package_name">com.messmate.app</string>
+    <string name="custom_url_scheme">com.messmate.app</string>
+</resources>

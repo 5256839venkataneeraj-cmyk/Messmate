@@ -8,6 +8,7 @@ import { useAppStore } from '../store/useAppStore';
 import { useModuleStore } from '../store/useModuleStore';
 import { GlobalSearchModal } from '../components/GlobalSearchModal';
 import { LiquidGlassTabs } from '../components/LiquidGlassTabs';
+import { subscribeSyncStatus, type SyncStatus } from '../lib/sync/firestoreSync';
 import {
   WifiOff,
   Cloud,
@@ -37,8 +38,10 @@ export const AppShell: React.FC = () => {
 
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
 
   useEffect(() => {
+    const unsubSync = subscribeSyncStatus(setSyncStatus);
     loadInitialData();
 
     const handleOnline = () => setIsOffline(false);
@@ -47,6 +50,7 @@ export const AppShell: React.FC = () => {
     window.addEventListener('offline', handleOffline);
 
     return () => {
+      unsubSync();
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
@@ -228,7 +232,11 @@ export const AppShell: React.FC = () => {
           {syncEnabled && !isOffline && (
             <span className="flex items-center gap-1 text-[11px] font-mono font-medium text-[var(--color-safe)] bg-[rgba(61,220,151,0.1)] px-2 py-0.5 rounded-full border border-[rgba(61,220,151,0.2)]">
               <Cloud size={11} />
-              Synced
+              {syncStatus?.state === 'syncing'
+                ? 'Syncing'
+                : syncStatus?.pendingCount
+                ? `${syncStatus.pendingCount} queued`
+                : 'Synced'}
             </span>
           )}
         </div>

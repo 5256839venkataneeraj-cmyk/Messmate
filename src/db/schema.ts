@@ -271,3 +271,56 @@ export interface ModuleSettings {
   tabBarSlots: string[];  // up to 5 tab IDs
   quickAddDefault: string; // 'expense' | 'last_used'
 }
+
+// --- 8. AI Cache & Daily Usage Tracking ---
+export type ExtractionType =
+  | 'classes'
+  | 'deadlines'
+  | 'exams'
+  | 'tasks'
+  | 'habits'
+  | 'notes';
+
+export interface AiCacheEntry {
+  hash: string;           // SHA-256 hash of (type + input payload)
+  type: string;           // ExtractionType or feature tag
+  payloadJson: string;    // JSON-serialized validated output
+  createdAt: number;      // Unix ms
+}
+
+export interface AiUsageRecord {
+  dateISO: string;        // 'YYYY-MM-DD'
+  count: number;          // AI requests sent today
+  updatedAt: number;      // Unix ms
+}
+
+// --- 9. Cloud Sync Delta Queue (Firestore) ---
+export type SyncableTableName =
+  | 'expenses'
+  | 'categories'
+  | 'mealSlots'
+  | 'mealOverrides'
+  | 'skippedMeals'
+  | 'tasks'
+  | 'taskLists'
+  | 'courses'
+  | 'classSlots'
+  | 'classOverrides'
+  | 'holidays'
+  | 'attendance'
+  | 'semesters'
+  | 'assignments'
+  | 'exams'
+  | 'habits'
+  | 'habitLogs'
+  | 'notes'
+  | 'settings';
+
+export interface SyncQueueItem {
+  queueId: string;           // `${table}:${docId}`
+  table: SyncableTableName;
+  docId: string;
+  deleted: boolean;
+  updatedAt: number;         // Unix ms for LWW
+  enqueuedAt: number;        // Unix ms
+}

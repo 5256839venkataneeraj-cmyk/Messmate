@@ -1,5 +1,7 @@
-import React, { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { AppShell } from './app/AppShell';
 import { Home } from './app/Home';
 import { Expenses } from './app/Expenses';
@@ -18,6 +20,13 @@ const DemoPage = lazy(() =>
 );
 
 export const App: React.FC = () => {
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) {
+      // Confirm bundle boot to Capgo within appReadyTimeout so valid OTA updates don't roll back
+      void CapacitorUpdater.notifyAppReady().catch(() => {});
+    }
+  }, []);
+
   return (
     <BrowserRouter>
       <Suspense

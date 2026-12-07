@@ -8,9 +8,12 @@ import {
   softDeleteExpense,
   restoreExpense,
   addExpense,
+  initPersistentStorage,
 } from '../db';
+import { seedDefaultsIfEmpty } from '../db/seed';
 import { computeBurnRate, computeCycleInfo, type BurnRateResult } from '../lib/burnRate';
 import { setHapticsEnabled, hapticSuccess, hapticMedium } from '../lib/haptics';
+import { initSyncEngine, setSyncEnabledState } from '../lib/sync/firestoreSync';
 
 export interface ToastMessage {
   id: string;
@@ -81,6 +84,9 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   loadInitialData: async () => {
     try {
+      void initPersistentStorage();
+      await seedDefaultsIfEmpty();
+
       const [
         budgetPaise,
         cycleStartDay,
@@ -140,6 +146,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         burnRate,
         isLoading: false,
       });
+
+      // Initialize sync hooks (zero network calls if syncEnabled is false)
+      void initSyncEngine(syncEnabled);
     } catch (err) {
       console.error('Failed to load initial data:', err);
       set({ isLoading: false });
@@ -248,6 +257,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     if (newSettings.haptics !== undefined) {
       setHapticsEnabled(newSettings.haptics);
+    }
+    if (newSettings.syncEnabled !== undefined) {
+      try {
+        await setSyncEnabledState(newSettings.syncEnabled);
+      } catch (err) {
+        set({ syncEnabled: false });
+        throw err;
+      }
     }
     set(newSettings as any);
     await get().refreshAll();

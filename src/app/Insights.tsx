@@ -1,10 +1,12 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Flame, AlertCircle, TrendingDown, Award, Calendar, BarChart3, Clock } from 'lucide-react';
+import { Flame, AlertCircle, TrendingDown, Award, Calendar, BarChart3, Clock, Sparkles } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { formatINR } from '../lib/money';
 import { computeCycleInfo } from '../lib/burnRate';
+import { getAiEnabled, getAiFeatureEnabled, getAiUsageToday, getTodayDateISO, type AiUsageStatus } from '../db';
+import { getWeeklyMoneyCoach, type MoneyCoachAdvice, type MoneyCoachInput } from '../lib/ai/features';
 
 export const Insights: React.FC = () => {
   const expenses = useAppStore(state => state.expenses);
@@ -68,7 +70,7 @@ export const Insights: React.FC = () => {
       const total = dayExpenses.reduce((sum, e) => sum + e.amountPaise, 0);
 
       days.push({
-        dateStr: d.toISOString().split('T')[0],
+        dateStr: getTodayDateISO(d),
         label: d.toLocaleDateString('en-IN', { weekday: 'narrow', day: 'numeric' }),
         amountPaise: total,
       });
@@ -140,6 +142,72 @@ export const Insights: React.FC = () => {
     (burnRate?.safeDailyPaise || 13300) * 1.5
   );
 
+  // 6. Phase 5.2: Weekly Money Coach state (explicit tap only)
+  const [coachEnabled, setCoachEnabled] = useState(false);
+  const [coachAdvice, setCoachAdvice] = useState<MoneyCoachAdvice | null>(null);
+  const [coachLoading, setCoachLoading] = useState(false);
+  const [aiUsage, setAiUsage] = useState<AiUsageStatus | null>(null);
+
+  useEffect(() => {
+    Promise.all([getAiEnabled(), getAiFeatureEnabled('moneyCoach'), getAiUsageToday()])
+      .then(([master, feature, usage]) => {
+        setCoachEnabled(master && feature);
+        setAiUsage(usage);
+      })
+      .catch(() => setCoachEnabled(false));
+  }, []);
+
+  const weeklyCoachInput = useMemo<MoneyCoachInput>(() => {
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const weekExp = expenses.filter(e => e.createdAt >= sevenDaysAgo);
+    const weeklySpentPaise = weekExp.reduce((s, e) => s + e.amountPaise, 0);
+    const safeDailyPaise = burnRate?.safeDailyPaise || 13300;
+    const weeklySafeBudgetPaise = safeDailyPaise * 7;
+
+    const byCat = new Map<string, number>();
+    let lateNightPaise = 0;
+    weekExp.forEach(e => {
+      byCat.set(e.categoryId, (byCat.get(e.categoryId) || 0) + e.amountPaise);
+      const hr = new Date(e.createdAt).getHours();
+      if (hr >= 21 || hr < 2) lateNightPaise += e.amountPaise;
+    });
+
+    const topCategories = Array.from(byCat.entries())
+      .map(([catId, amountPaise]) => ({
+        name: catMap.get(catId)?.name || 'Other',
+        amountPaise,
+        pct: weeklySpentPaise > 0 ? (amountPaise / weeklySpentPaise) * 100 : 0,
+      }))
+      .sort((a, b) => b.amountPaise - a.amountPaise)
+      .slice(0, 3);
+
+    const daysOverSafe = dailySpendData
+      .slice(-7)
+      .filter(d => d.amountPaise > safeDailyPaise).length;
+
+    return {
+      weeklySpentPaise,
+      weeklySafeBudgetPaise,
+      safeDailyPaise,
+      daysOverSafe,
+      topCategories,
+      lateNightPct: weeklySpentPaise > 0 ? (lateNightPaise / weeklySpentPaise) * 100 : 0,
+      streakDays: streak,
+    };
+  }, [expenses, burnRate, catMap, dailySpendData, streak]);
+
+  const handleGenerateCoach = async () => {
+    if (coachLoading) return;
+    setCoachLoading(true);
+    try {
+      const advice = await getWeeklyMoneyCoach(weeklyCoachInput);
+      setCoachAdvice(advice);
+      getAiUsageToday().then(setAiUsage).catch(() => {});
+    } finally {
+      setCoachLoading(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6 pb-24">
       {/* Page Title */}
@@ -182,6 +250,54 @@ export const Insights: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Weekly Money Coach Card (on-demand Gemini AI) */}
+      {coachEnabled && (
+        <div className="glass-card p-5 rounded-3xl border border-[rgba(255,176,32,0.3)] bg-[var(--color-surface)] flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles size={16} className="text-[var(--color-primary)]" />
+              <div>
+                <h2 className="text-sm font-bold text-[var(--color-text)]">Weekly Money Coach</h2>
+                <span className="text-[11px] text-[var(--color-muted)]">
+                  {aiUsage ? `${aiUsage.remaining}/${aiUsage.cap} AI calls left today` : 'On-demand 7-day review'}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleGenerateCoach}
+              disabled={coachLoading}
+              className="px-3.5 py-1.5 rounded-xl bg-[var(--color-primary)] text-black text-xs font-bold disabled:opacity-60 active:scale-95 transition-all shrink-0"
+            >
+              {coachLoading ? 'Analyzing...' : coachAdvice ? 'Refresh Coach' : 'Get Weekly Coaching'}
+            </button>
+          </div>
+
+          {coachAdvice ? (
+            <div className="p-3.5 rounded-2xl bg-[var(--color-raised)] border border-[var(--color-border-sm)] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-[var(--color-primary)]">{coachAdvice.headline}</h3>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-muted)]">
+                  {coachAdvice.source === 'ai' ? 'Gemini AI' : coachAdvice.source === 'cache' ? 'Cached' : 'Offline'}
+                </span>
+              </div>
+              <p className="text-xs text-[var(--color-text)] leading-relaxed">{coachAdvice.diagnosis}</p>
+              <p className="text-xs text-[var(--color-safe)] font-medium leading-relaxed">
+                Tip: {coachAdvice.actionTip}
+                {coachAdvice.targetSaveRupees > 0 ? ` (Target save: ₹${coachAdvice.targetSaveRupees}/wk)` : ''}
+              </p>
+              {coachAdvice.warning && (
+                <p className="text-[11px] text-[var(--color-watch)]">{coachAdvice.warning}</p>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-[var(--color-muted)]">
+              Tap &ldquo;Get Weekly Coaching&rdquo; to review your last 7 days ({formatINR(weeklyCoachInput.weeklySpentPaise)} spent) and get a concrete savings tip.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Daily Spending Trend (Last 14 Days) */}
       <div className="glass-card p-5 rounded-3xl border border-[var(--color-border)] bg-[var(--color-surface)] flex flex-col gap-3">

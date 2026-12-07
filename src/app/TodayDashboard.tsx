@@ -11,10 +11,13 @@ import {
   UtensilsCrossed,
   ArrowRight,
 } from 'lucide-react';
-import { db } from '../db';
-import type { TaskItem, Habit, HabitLog, Expense, ClassSlot, Course, Assignment } from '../db/schema';
+import { db, getAiEnabled, getAiFeatureEnabled, getAiUsageToday, getSetting, getTodayDateISO, type AiUsageStatus } from '../db';
+import type { TaskItem, Habit, HabitLog, ClassSlot, Course, Assignment, AttendanceRecord } from '../db/schema';
 import { computeDayScore } from '../lib/dayScore';
+import { aggregateCourseAttendance, calculateAttendance } from '../features/timetable/lib/attendance';
+import { getBunkAdvice, type BunkAdvisorCourseInput, type BunkAdvisorResult } from '../lib/ai/features';
 import { NowNextCard } from '../features/timetable/widgets/NowNextCard';
+import { subscribeToTimetableChanges } from '../features/timetable/lib/timetableStorage';
 import { DeadlineRadarWidget } from '../features/assignments/widgets/DeadlineRadarWidget';
 import { ExamChipWidget } from '../features/assignments/widgets/ExamChipWidget';
 import { HabitsRowWidget } from '../features/habits/widgets/HabitsRowWidget';
@@ -36,11 +39,17 @@ export const TodayDashboard: React.FC = () => {
   const [courses, setCourses] = useState<Course[]>([]);
   const [slots, setSlots] = useState<ClassSlot[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
+  const [bunkAdvisorEnabled, setBunkAdvisorEnabled] = useState(false);
+  const [bunkAdvice, setBunkAdvice] = useState<BunkAdvisorResult | null>(null);
+  const [bunkLoading, setBunkLoading] = useState(false);
+  const [aiUsage, setAiUsage] = useState<AiUsageStatus | null>(null);
 
-  const todayISO = new Date().toISOString().split('T')[0];
+  const [todayISO, setTodayISO] = useState<string>(() => getTodayDateISO());
 
   useEffect(() => {
     const loadDashboardData = async () => {
+      setTodayISO(getTodayDateISO());
       try {
         const t = await db.tasks.toArray();
         const h = await db.habits.toArray();
@@ -49,6 +58,7 @@ export const TodayDashboard: React.FC = () => {
         const c = await db.courses.toArray();
         const s = await db.classSlots.toArray();
         const a = await db.assignments.toArray();
+        const att = await db.attendance.toArray();
 
         setTasks(t.filter((item) => !item.deletedAt));
         setHabits(h.filter((item) => !item.archived));
@@ -56,6 +66,7 @@ export const TodayDashboard: React.FC = () => {
         setCourses(c);
         setSlots(s);
         setAssignments(a);
+        setAttendanceRecords(att);
 
         // Calculate today's spend
         const startOfToday = new Date().setHours(0, 0, 0, 0);
@@ -65,11 +76,11 @@ export const TodayDashboard: React.FC = () => {
           .reduce((sum, e) => sum + e.amountPaise, 0);
         setTodaySpendPaise(spentToday);
 
-        // Fetch user budget setting if available
-        const budgetSetting = await db.settings.get('monthlyBudget');
-        if (budgetSetting && typeof budgetSetting.value === 'number') {
+        // Fetch user budget setting (stored in paise)
+        const budgetPaise = await getSetting<number>('budgetPaise', 400000);
+        if (typeof budgetPaise === 'number' && budgetPaise > 0) {
           const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
-          setSafeDailyLimitPaise(Math.round((budgetSetting.value * 100) / daysInMonth));
+          setSafeDailyLimitPaise(Math.round(budgetPaise / daysInMonth));
         }
       } catch {
         // offline fallback
@@ -77,6 +88,36 @@ export const TodayDashboard: React.FC = () => {
     };
 
     loadDashboardData();
+    Promise.all([getAiEnabled(), getAiFeatureEnabled('bunkAdvisor'), getAiUsageToday()])
+      .then(([master, feature, usage]) => {
+        setBunkAdvisorEnabled(master && feature);
+        setAiUsage(usage);
+      })
+      .catch(() => setBunkAdvisorEnabled(false));
+
+    const unsubscribe = subscribeToTimetableChanges(() => {
+      loadDashboardData();
+    Promise.all([getAiEnabled(), getAiFeatureEnabled('bunkAdvisor'), getAiUsageToday()])
+      .then(([master, feature, usage]) => {
+        setBunkAdvisorEnabled(master && feature);
+        setAiUsage(usage);
+      })
+      .catch(() => setBunkAdvisorEnabled(false));
+    });
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadDashboardData();
+      }
+    };
+    window.addEventListener('focus', loadDashboardData);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', loadDashboardData);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   // Compute 0-100 Day Score
@@ -105,6 +146,51 @@ export const TodayDashboard: React.FC = () => {
   // Greeting based on time of day
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
+  // Prepare course bunk summaries for Phase 5.3 Bunk Advisor
+  const bunkCourseInputs = useMemo<BunkAdvisorCourseInput[]>(() => {
+    const todayWeekday = new Date().getDay();
+    const nowMs = Date.now();
+    const fortyEightHoursMs = 48 * 60 * 60 * 1000;
+
+    return courses.map((course) => {
+      const hasClassToday = slots.some((s) => s.courseId === course.id && s.weekday === todayWeekday);
+      const { present, absent } = aggregateCourseAttendance(course.id, slots, attendanceRecords);
+
+      const requiredPct = course.requiredAttendancePct || 75;
+      const metrics = calculateAttendance(present, absent, requiredPct);
+      const urgentDeadlineSoon = assignments.some(
+        (a) =>
+          a.courseId === course.id &&
+          a.status !== 'submitted' &&
+          a.dueAt >= nowMs &&
+          a.dueAt - nowMs <= fortyEightHoursMs
+      );
+
+      return {
+        courseCode: course.code || course.name,
+        courseName: course.name,
+        hasClassToday,
+        attendancePct: metrics.percentage,
+        requiredPct,
+        canSkip: metrics.canSkip,
+        mustAttend: metrics.mustAttend,
+        urgentDeadlineSoon,
+      };
+    });
+  }, [courses, slots, attendanceRecords, assignments]);
+
+  const handleAskBunkAdvisor = async () => {
+    if (bunkLoading) return;
+    setBunkLoading(true);
+    try {
+      const advice = await getBunkAdvice(bunkCourseInputs);
+      setBunkAdvice(advice);
+      getAiUsageToday().then(setAiUsage).catch(() => {});
+    } finally {
+      setBunkLoading(false);
+    }
+  };
 
   // Keyboard shortcut Cmd+K / Ctrl+K
   useEffect(() => {
@@ -215,6 +301,68 @@ export const TodayDashboard: React.FC = () => {
 
           {/* Live NOW/NEXT Timetable Indicator */}
           <NowNextCard />
+
+          {/* Bunk Advisor Card (on-demand Gemini AI) */}
+          {bunkAdvisorEnabled && (
+            <div className="p-5 rounded-3xl bg-surface border border-primary/25 shadow-sm space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <GraduationCap className="w-4 h-4 text-primary" />
+                  <div>
+                    <h3 className="text-sm font-bold text-text">Bunk Advisor</h3>
+                    <span className="text-[11px] text-text-muted">
+                      {aiUsage ? `${aiUsage.remaining}/${aiUsage.cap} AI calls left today` : '75% attendance safety check'}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAskBunkAdvisor}
+                  disabled={bunkLoading}
+                  className="px-3 py-1.5 rounded-xl bg-primary text-black text-xs font-bold disabled:opacity-60 active:scale-95 transition-all shrink-0"
+                >
+                  {bunkLoading ? 'Checking...' : bunkAdvice ? 'Refresh Advice' : 'Ask Bunk Advisor'}
+                </button>
+              </div>
+
+              {bunkAdvice ? (
+                <div className="p-3.5 rounded-2xl bg-raised-surface border border-border/60 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-text">{bunkAdvice.recommendation}</p>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface border border-border text-text-muted shrink-0">
+                      {bunkAdvice.source === 'ai' ? 'Gemini AI' : bunkAdvice.source === 'cache' ? 'Cached' : 'Offline'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-text-muted leading-relaxed">{bunkAdvice.reasoning}</p>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {bunkAdvice.mustAttendCourses.map((c) => (
+                      <span
+                        key={`must_${c}`}
+                        className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-danger/15 text-danger border border-danger/30"
+                      >
+                        Attend: {c}
+                      </span>
+                    ))}
+                    {bunkAdvice.safeToSkipCourses.map((c) => (
+                      <span
+                        key={`safe_${c}`}
+                        className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-success/15 text-success border border-success/30"
+                      >
+                        Safe: {c}
+                      </span>
+                    ))}
+                  </div>
+                  {bunkAdvice.warning && (
+                    <p className="text-[11px] text-warning">{bunkAdvice.warning}</p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-text-muted">
+                  Tap &ldquo;Ask Bunk Advisor&rdquo; to evaluate today&rsquo;s {courses.length} course(s) and 48h deadlines before skipping.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Deadline Radar */}
           <DeadlineRadarWidget onNavigate={() => navigate('/app/plan?tab=deadlines', { state: { tab: 'deadlines' } })} />

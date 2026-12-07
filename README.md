@@ -144,59 +144,15 @@ All financial values are stored as **integer paise** (₹1 = 100 paise) to elimi
 
 ---
 
-## ☁️ Optional Supabase Cloud Sync (Off by Default)
+## ☁️ Optional Firebase Cloud Sync (Off by Default)
 
-MessMate never requires an internet connection or login. For users who want cross-device backup, an optional Supabase sync toggle is provided under Settings.
+MessMate never requires an internet connection or login. For users who want cross-device backup, an optional **Firebase Cloud Sync** toggle is provided under **Settings** (off by default).
 
-### Supabase SQL Schema & Row-Level Security (RLS)
-To enable cloud sync with your own Supabase project:
-
-```sql
--- 1. Create expenses table
-create table public.expenses (
-  id uuid primary key,
-  user_id uuid references auth.users(id) on delete cascade not null,
-  amount_paise bigint not null,
-  category_id text not null,
-  note text,
-  created_at bigint not null,
-  updated_at bigint not null,
-  deleted_at bigint
-);
-
--- 2. Enable Row-Level Security
-alter table public.expenses enable row level security;
-
--- 3. Create RLS policies ensuring users only read & write their own data
-create policy "Users can select their own expenses"
-  on public.expenses for select
-  using (auth.uid() = user_id);
-
-create policy "Users can insert their own expenses"
-  on public.expenses for insert
-  with check (auth.uid() = user_id);
-
-create policy "Users can update their own expenses"
-  on public.expenses for update
-  using (auth.uid() = user_id);
-
-create policy "Users can delete their own expenses"
-  on public.expenses for delete
-  using (auth.uid() = user_id);
-
--- 4. Categories & Settings tables
-create table public.user_settings (
-  user_id uuid references auth.users(id) on delete cascade not null,
-  key text not null,
-  value text not null,
-  updated_at bigint not null,
-  primary key (user_id, key)
-);
-alter table public.user_settings enable row level security;
-create policy "Users can manage own settings"
-  on public.user_settings for all
-  using (auth.uid() = user_id);
-```
+### How It Works
+- **Anonymous Auth + Optional Google Link**: Enabling sync signs in silently with Firebase Anonymous Auth, and you can optionally link a Google account at any time to restore across devices.
+- **Firestore Mirror (`users/{uid}/{table}/{id}`)**: Mirrors Dexie tables using `updatedAt` and a `deleted` tombstone flag with **last-write-wins** conflict resolution, **2.5s debounced batched writes**, **delta-only pulls**, and an **offline retry queue** in IndexedDB (`syncQueue`).
+- **Attachment Safety & Spark Quotas**: Local Base64 `attachment` blobs are never uploaded to Firestore.
+- **Security Rules**: [firestore.rules](firestore.rules) enforces `request.auth != null && request.auth.uid == uid`, table allowlisting, required `updatedAt`/`deleted` metadata, and rejects `attachment` fields.
 
 ---
 

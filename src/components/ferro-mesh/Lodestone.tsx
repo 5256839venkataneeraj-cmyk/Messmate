@@ -140,7 +140,14 @@ export const Lodestone: React.FC<LodestoneProps> = ({
     const cx = isVert ? dims.width / 2 : dims.dropRadius + 8 + currentPx;
     const cy = isVert ? dims.dropRadius + 8 + currentPx : dims.width / 2;
 
-    // 1. Procedural Rosensweig Spikes Path
+    // Dynamic volume-preserving squash and stretch based on velocity
+    const velocityScale = Math.min(LodestoneConfig.fluid.maxStretch, Math.abs(state.dropVelocity) * 2.8);
+    const stretchFactor = 1 + velocityScale;
+    const squishFactor = 1 / Math.sqrt(stretchFactor);
+    const scaleX = isVert ? squishFactor : stretchFactor;
+    const scaleY = isVert ? stretchFactor : squishFactor;
+
+    // 1. Procedural Rosensweig Spikes Path with volume-preserving stretch
     if (dropPathRef.current) {
       const biasAngle = isVert ? 0 : Math.PI * 0.5; // Bias toward magnet
       const biasStrength = isDragging ? 0.45 : 0.15;
@@ -155,6 +162,10 @@ export const Lodestone: React.FC<LodestoneProps> = ({
         biasStrength
       );
       dropPathRef.current.setAttribute('d', pathData);
+      dropPathRef.current.setAttribute(
+        'transform',
+        `matrix(${scaleX} 0 0 ${scaleY} ${cx * (1 - scaleX)} ${cy * (1 - scaleY)})`
+      );
     }
 
     // 2. Specular highlight positioning
@@ -165,6 +176,10 @@ export const Lodestone: React.FC<LodestoneProps> = ({
       specularPathRef.current.setAttribute(
         'd',
         `M ${specX} ${specY} A ${specR} ${specR * 0.6} 0 0 1 ${specX + specR * 1.1} ${specY + specR * 0.4}`
+      );
+      specularPathRef.current.setAttribute(
+        'transform',
+        `matrix(${scaleX} 0 0 ${scaleY} ${cx * (1 - scaleX)} ${cy * (1 - scaleY)})`
       );
     }
 
@@ -286,7 +301,11 @@ export const Lodestone: React.FC<LodestoneProps> = ({
       return;
     }
 
-    const maxViewportDist = Math.hypot(window.innerWidth, window.innerHeight) + 120;
+    const targetEl = floodTarget?.current;
+    const maxViewportDist = targetEl
+      ? Math.hypot(targetEl.clientWidth, targetEl.clientHeight) + 120
+      : Math.hypot(window.innerWidth, window.innerHeight) + 120;
+
     const tl = gsap.timeline({
       onUpdate: () => callbacksRef.current.updateVisuals(),
       onComplete: () => {
@@ -369,20 +388,34 @@ export const Lodestone: React.FC<LodestoneProps> = ({
       return;
     }
 
+    const targetEl = floodTarget?.current;
+    const maxViewportDist = targetEl
+      ? Math.hypot(targetEl.clientWidth, targetEl.clientHeight) + 120
+      : Math.hypot(window.innerWidth, window.innerHeight) + 120;
+
+    // Fluid drain: cover viewport momentarily with dark overlay while swapping theme to light,
+    // then recede flood boundary toward the channel to reveal light background underneath
+    state.floodRadius = maxViewportDist;
+    state.floodOpacity = 1.0;
+    applyTheme('light');
+
     const tl = gsap.timeline({
       onUpdate: () => callbacksRef.current.updateVisuals(),
       onComplete: () => {
         state.isAnimating = false;
-        applyTheme('light');
+        state.floodRadius = 0;
+        state.floodOpacity = 0;
         clearAnchor();
       },
     });
 
+    // 1. Spikes collapse and flood recedes inward with fluidDrain ease
     tl.to(state, {
+      floodRadius: 0,
       spikeHeight: 0,
       blacklightIntensity: 0.15,
-      duration: 0.3,
-      ease: 'power2.in',
+      duration: LodestoneConfig.timing.reverseDuration,
+      ease: 'fluidDrain',
       onStart: () => {
         if (magnetRef.current) {
           gsap.to(magnetRef.current, {
@@ -394,13 +427,18 @@ export const Lodestone: React.FC<LodestoneProps> = ({
       },
     });
 
-    tl.to(state, {
-      progress: 0.0,
-      dropPos: 0.0,
-      blacklightIntensity: 0.0,
-      duration: LodestoneConfig.timing.reverseDuration,
-      ease: LodestoneConfig.eases.reverse,
-    });
+    // 2. Drop returns to rest well
+    tl.to(
+      state,
+      {
+        progress: 0.0,
+        dropPos: 0.0,
+        blacklightIntensity: 0.0,
+        duration: LodestoneConfig.timing.reverseDuration * 0.9,
+        ease: LodestoneConfig.eases.reverse,
+      },
+      '<0.08'
+    );
   }, [applyTheme, clearAnchor, isVert]);
 
   // Toggle dispatcher
@@ -472,6 +510,17 @@ export const Lodestone: React.FC<LodestoneProps> = ({
       },
     });
 
+    const resizeObserver = new ResizeObserver(() => {
+      dragInstance.applyBounds({
+        [isVert ? 'minY' : 'minX']: 0,
+        [isVert ? 'maxY' : 'maxX']: travelDist,
+      });
+      callbacksRef.current.updateVisuals();
+    });
+    if (channelRef.current) {
+      resizeObserver.observe(channelRef.current);
+    }
+
     const tickerCallback = () => {
       if (!animState.current.isAnimating && !isDragging) {
         callbacksRef.current.updateVisuals();
@@ -480,6 +529,7 @@ export const Lodestone: React.FC<LodestoneProps> = ({
     gsap.ticker.add(tickerCallback);
 
     return () => {
+      resizeObserver.disconnect();
       dragInstance.kill();
       gsap.ticker.remove(tickerCallback);
     };

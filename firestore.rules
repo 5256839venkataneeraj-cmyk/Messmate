@@ -1,0 +1,160 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file mirrors MessMate's offline-first Dexie
+// tables per authenticated user under:
+//
+// Path: users/{uid}/{table}/{docId}
+//
+// Allowed {table} values (19 syncable Dexie tables; excludes local-only
+// aiCache and aiUsage tables):
+//   - expenses        (Expense)
+//   - categories      (Category)
+//   - mealSlots       (MealSlotRecord)
+//   - mealOverrides   (MealOverrideRecord)
+//   - skippedMeals    (SkippedMealRecord)
+//   - tasks           (TaskItem)
+//   - taskLists       (TaskList)
+//   - courses         (Course)
+//   - classSlots      (ClassSlot)
+//   - classOverrides  (ClassOverride)
+//   - holidays        (Holiday)
+//   - attendance      (AttendanceRecord)
+//   - semesters       (Semester)
+//   - assignments     (Assignment)
+//   - exams           (Exam)
+//   - habits          (Habit)
+//   - habitLogs       (HabitLog)
+//   - notes           (Note)
+//   - settings        (Setting)
+//
+// Shared Sync Envelope Fields (enforced on create and update):
+//   - updatedAt: number (int | float, >= 0)  [required] - Unix ms timestamp for LWW sync
+//   - deleted:   bool                        [required] - Soft-delete tombstone flag
+//   - createdAt: number (int | float, >= 0)  [optional, immutable once set] - Unix ms timestamp
+//   - uid:       string                      [optional, immutable, must equal request.auth.uid]
+//   - attachment: FORBIDDEN - Local FileAttachment base64 blobs must never be synced to Firestore
+//   - Total document fields capped at <= 30 keys
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase Auth user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the user-scoped path
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // Verify optional uid field on create matches the authenticated user
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure optional uid field cannot be tampered with or reassigned on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        (request.resource.data.uid == request.auth.uid &&
+         (!('uid' in resource.data) || request.resource.data.uid == resource.data.uid));
+    }
+
+    // Protect createdAt from modification on update when present on both docs
+    function createdAtNotModified() {
+      return !('createdAt' in resource.data) ||
+        !('createdAt' in request.resource.data) ||
+        request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Restrict {table} strictly to the allowlist of syncable MessMate Dexie tables
+    function isSyncableTable(table) {
+      return table in [
+        'expenses',
+        'categories',
+        'mealSlots',
+        'mealOverrides',
+        'skippedMeals',
+        'tasks',
+        'taskLists',
+        'courses',
+        'classSlots',
+        'classOverrides',
+        'holidays',
+        'attendance',
+        'semesters',
+        'assignments',
+        'exams',
+        'habits',
+        'habitLogs',
+        'notes',
+        'settings'
+      ];
+    }
+
+    // ===============================================================
+    // Domain Validators (Called on both create and update)
+    // ===============================================================
+
+    function isValidSyncedDoc(data) {
+      return data.keys().size() <= 30 &&
+             hasRequiredFields(['updatedAt', 'deleted']) &&
+             (data.updatedAt is int || data.updatedAt is float) &&
+             data.updatedAt >= 0 &&
+             data.deleted is bool &&
+             !('attachment' in data) &&
+             (!('createdAt' in data) ||
+              data.createdAt == null ||
+              ((data.createdAt is int || data.createdAt is float) && data.createdAt >= 0));
+    }
+
+    // ===============================================================
+    // User-Scoped Synced Table Rules
+    // ===============================================================
+
+    match /users/{uid}/{table}/{docId} {
+      // Only the owning authenticated user can read (get, list) their allowlisted tables
+      allow read: if isOwner(uid) && isSyncableTable(table);
+
+      // Only the owning authenticated user can create valid synced documents
+      allow create: if isOwner(uid) &&
+                       isSyncableTable(table) &&
+                       isValidSyncedDoc(request.resource.data) &&
+                       uidUnchanged();
+
+      // Only the owning authenticated user can update valid synced documents
+      allow update: if isOwner(uid) &&
+                       isSyncableTable(table) &&
+                       isValidSyncedDoc(request.resource.data) &&
+                       uidNotModified() &&
+                       createdAtNotModified();
+
+      // Only the owning authenticated user can delete documents in their allowlisted tables
+      allow delete: if isOwner(uid) && isSyncableTable(table);
+    }
+
+    // ===============================================================
+    // Default Deny Catch-All
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

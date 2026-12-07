@@ -34,7 +34,7 @@ export const AttendanceCard: React.FC<AttendanceCardProps> = ({
     : 'text-danger border-danger/30 bg-danger/10';
 
   return (
-    <div className="p-4 rounded-3xl bg-surface/70 border border-border backdrop-blur-md">
+    <div className="p-4 sm:p-5 rounded-3xl cosmic-glass-card">
       <div className="flex items-start justify-between">
         <div>
           <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted px-2 py-0.5 rounded-md bg-raised-surface border border-border/50">
@@ -83,7 +83,9 @@ export const AttendanceCard: React.FC<AttendanceCardProps> = ({
           ) : (
             <AlertOctagon className="w-3.5 h-3.5" />
           )}
-          {isSafe ? (
+          {totalHeld === 0 ? (
+            <span>No classes held yet</span>
+          ) : isSafe ? (
             <span>Can safely skip <strong>{result.canSkip}</strong> {result.canSkip === 1 ? 'class' : 'classes'}</span>
           ) : (
             <span>Must attend next <strong>{result.mustAttend}</strong> {result.mustAttend === 1 ? 'class' : 'classes'}</span>
